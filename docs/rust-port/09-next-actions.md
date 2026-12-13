@@ -16,22 +16,25 @@
    each when its phase approaches; never guess.
 5. **[DONE 2026-12-13]** Plan docs committed (`69b969c`, `dd12707`) and merged
    to `master` via **PR #1** — roadmap/decisions/status recorded in-repo.
-6. **[IN PROGRESS — Phase 0.3]** Cargo workspace + Rust CI authored on this
-   branch: root `Cargo.toml`, `.gitignore` `/target/`,
-   `.github/workflows/rust_builds.yml` (fmt/clippy/test × 3 OS), first real
-   crate `crates/core-math` (Vector2/Vector2i, 23 unit tests). **Not yet
-   validated — do not mark rows 3/51 `validated` until rust_builds jobs are
-   green.** Commit `Cargo.lock` once cargo runs (generated, not committed).
-7. **[BLOCKER — Actions on fork]** GitHub Actions has never been enabled on
-   this fork (0 runs; admin API returns 403 "Resource not accessible by
-   integration"). Pushing the new workflow file may auto-enable it; if
-   `gh run list` stays empty, the user must open
-   <https://github.com/coderunknow/hotdot/actions> and click **"I understand
-   my workflows, go ahead and enable them"**, then approve runs on PR #2.
-   This blocks 0.2/0.3 validation and everything gated on CI.
-8. **[AFTER Actions enabled]** Phase 0.2: let `runner.yml` full matrix run on
-   PR #2; record baseline numbers in `01-baseline.md` §4 (startup, tests, RSS,
-   FPS, variance). Then 0.4 toolchain bootstrap, 0.5 bench harness.
+6. **[DONE 2026-12-13 — Phase 0.3 Rust gates]** On commit `e8b4cb8`/PR #2:
+   `cargo fmt` ✅, `cargo clippy -D warnings` ✅, `cargo test` ✅ ubuntu +
+   macos + windows, `prek` static checks ✅. Cargo workspace + rust CI
+   validated. **Row 51 stays `in-progress` until the SCons matrix is green on
+   master** (0.3 exit criteria: "SCons CI unchanged and green"). Commit
+   `Cargo.lock` once cargo runs locally (generated in CI, not yet committed).
+   Row 3 stays `in-progress` (differential goldens pending 0.2 numbers).
+7. **[RESOLVED]** Actions on fork: pushing the new workflow file auto-enabled
+   GitHub Actions (workflows 0 → 9, runs executing) — no user click needed.
+   Note: job **logs are unreachable from the sandbox** (blob/results-receiver
+   hosts blocked); Rust jobs emit failures as `::error::` annotations readable
+   via `api.github.com` — keep this pattern for any new CI step that must be
+   debugged from the sandbox.
+8. **[IN PROGRESS — Phase 0.2]** Full `runner.yml` matrix: static checks pass
+   → builds run (Linux/macOS/Windows/Android/iOS/Web). After PR #2 merges, the
+   master push matrix is the **authoritative baseline**. **Numbers still
+   missing** — logs unreachable; next action is a measurement step that emits
+   timings as annotations (or job summaries the user can view in browser) to
+   fill `01-baseline.md` §4. Then 0.4 toolchain bootstrap, 0.5 bench harness.
 9. Then Phase 1 milestones per `03-roadmap.md` (1.1 remainder: Vector3/4,
    transforms, Rect2…).
 
@@ -51,5 +54,8 @@
 - Decisions: ADR-001 = A (bridge), ADR-005 = C# v1 limitation; ADR-008/009
   decided; ADR-002/003/004/006/007 phase-gated.
 - Matrix: 50 `not-started`, 2 `in-progress` (rows 3, 51), 0 `validated`.
-- Sandbox: cannot build C++ or Rust (see evidence). GitHub Actions on fork:
-  disabled/unenabled — **the one external blocker** (step 7 above).
+- Sandbox: cannot build C++ or Rust (see evidence). GitHub Actions: **enabled**
+  (auto-enabled by workflow-file push); CI job logs blocked from sandbox —
+  annotations are the debug channel (step 7 above).
+- Rust CI: green on PR #2 (fmt/clippy/test ×3 OS/static checks). SCons matrix
+  running; baseline numbers pending (step 8).
