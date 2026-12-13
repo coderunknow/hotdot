@@ -1,4 +1,6 @@
-use core::ops::{Add, AddAssign, Div, DivAssign, Index, Mul, MulAssign, Neg, Sub, SubAssign};
+use core::ops::{
+    Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub, SubAssign,
+};
 
 /// 2D vector using 32-bit floating-point coordinates (Godot `Vector2`).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -599,6 +601,17 @@ impl Index<usize> for Vector2 {
         match index {
             0 => &self.x,
             1 => &self.y,
+            _ => panic!("Vector2 index out of bounds: {index}"),
+        }
+    }
+}
+
+impl IndexMut<usize> for Vector2 {
+    #[inline]
+    fn index_mut(&mut self, index: usize) -> &mut f32 {
+        match index {
+            0 => &mut self.x,
+            1 => &mut self.y,
             _ => panic!("Vector2 index out of bounds: {index}"),
         }
     }

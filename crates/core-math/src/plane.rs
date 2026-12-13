@@ -1,9 +1,9 @@
 //! `Plane` — port of Godot `core/math/plane.h`.
 //!
 //! Godot's plane equation is `normal · x = d` (`d` is the signed distance
-//! from the origin along `normal`). `CMP_EPSILON` for segment/ray parallel
-//! tests and `has_point` defaults matches Godot's float epsilon
-//! (`0.00001`).
+//! from the origin along `normal`). Segment/ray parallel tests and
+//! `has_point` take Godot's float epsilon (`0.00001` = `CMP_EPSILON`)
+//! as an explicit parameter (Rust has no default arguments).
 use crate::vector3::Vector3;
 
 /// Infinite plane in 3D (Godot `Plane`): `normal · x = d`.
@@ -165,10 +165,11 @@ impl Plane {
     }
 
     /// Returns `true` if `point` lies on the plane within `epsilon`
-    /// (Godot `Plane.has_point`, default `CMP_EPSILON`; the bound is
-    /// inclusive — `<=`, matching upstream).
+    /// (Godot `Plane.has_point`; upstream's default epsilon is
+    /// `CMP_EPSILON` — pass it explicitly. The bound is inclusive —
+    /// `<=`, matching upstream).
     #[inline]
-    pub fn has_point(self, point: Vector3, epsilon: f32 = CMP_EPSILON) -> bool {
+    pub fn has_point(self, point: Vector3, epsilon: f32) -> bool {
         self.distance_to(point).abs() <= epsilon
     }
 
@@ -403,11 +404,11 @@ mod tests {
         assert!(a.is_equal_approx_any_side(Plane::new(Vector3::new(0.0, -1.0, 0.0), -5.0)));
         assert!(a.is_finite());
         assert!(!Plane::new(Vector3::new(f32::INFINITY, 0.0, 0.0), 1.0).is_finite());
-        // has_point: default epsilon, inclusive bound.
+        // has_point: upstream default epsilon, inclusive bound.
         let xy = Plane::PLANE_XY;
-        assert!(xy.has_point(Vector3::new(3.0, -2.0, CMP_EPSILON)));
+        assert!(xy.has_point(Vector3::new(3.0, -2.0, CMP_EPSILON), CMP_EPSILON));
         assert!(xy.has_point(Vector3::new(0.0, 0.0, CMP_EPSILON), CMP_EPSILON));
-        assert!(!xy.has_point(Vector3::new(0.0, 0.0, 2.0 * CMP_EPSILON)));
+        assert!(!xy.has_point(Vector3::new(0.0, 0.0, 2.0 * CMP_EPSILON), CMP_EPSILON));
         // get_any_perpendicular_normal: picks the non-parallel basis
         // vector and projects it out of the normal.
         let perp = Plane::new(Vector3::UP, 0.0).get_any_perpendicular_normal();

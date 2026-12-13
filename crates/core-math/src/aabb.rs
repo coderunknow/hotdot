@@ -656,8 +656,8 @@ impl AABB {
 
         let upbound = self.position + self.size;
         let (mut tmin, mut tmax);
-        let (mut tymin, mut tymax);
-        let (mut tzmin, mut tzmax);
+        let (tymin, tymax);
+        let (tzmin, tzmax);
 
         if dir.x >= 0.0 {
             tmin = (self.position.x - from.x) * divx;
