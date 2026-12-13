@@ -61,6 +61,14 @@
     roadmap work lands in this single PR (opened from
     `arena/8eeac7dd-hotdot`); it stays **open and unmerged** until every
     phase is complete — CI green validates each increment.
+12. **[Phase 1.1 geometry — delivered, in this PR]** `Rect2`/`Rect2i`,
+    `AABB`, `Plane` (`rect.rs`, `aabb.rs`, `plane.rs`): strict
+    `intersects`, half-open `has_point`, `AABB::EMPTY`, plane equation
+    `n·x = d`, `CMP_EPSILON` segment/ray tests, value-semantics mirrors of
+    Godot's mutating APIs. Deferred pending differential validation:
+    exact negative-size edge behavior, segment/plane boundary cases.
+    Next: **Phase 1.1 transforms** (`Transform2D`/`Quaternion`/`Basis`/
+    `Transform3D`/`Projection`/`Color`), then Phase 1.2 math utils.
 
 ## Never do (standing constraints)
 
