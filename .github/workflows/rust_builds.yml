@@ -34,7 +34,21 @@ jobs:
       - name: Show toolchain
         run: cargo --version && rustc --version
       - name: Check formatting
-        run: cargo fmt --all -- --check
+        # Full output is echoed to the job log; on failure the first 200 lines
+        # are also emitted as a single ::error:: annotation, because job logs
+        # are hosted on blob storage unreachable from the restricted sandbox
+        # (docs/rust-port/08-ci-and-resources.md) while annotations are
+        # readable via api.github.com.
+        run: |
+          set +e
+          out=$(cargo fmt --all -- --check 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            ann=$(printf '%s\n' "$out" | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit "$status"
+          fi
 
   rust-clippy:
     name: cargo clippy
@@ -45,7 +59,18 @@ jobs:
       - name: Show toolchain
         run: cargo --version && rustc --version
       - name: Lint (deny warnings)
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        # On failure the first error lines are emitted as an ::error::
+        # annotation (job logs unreachable from the sandbox — see fmt step).
+        run: |
+          set +e
+          out=$(cargo clippy --workspace --all-targets -- -D warnings 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            ann=$(printf '%s\n' "$out" | grep -E 'error|warning: |panicked' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit "$status"
+          fi
 
   rust-test:
     name: cargo test (${{ matrix.os }})
@@ -60,4 +85,15 @@ jobs:
       - name: Show toolchain
         run: cargo --version && rustc --version
       - name: Run tests
-        run: cargo test --workspace
+        # On failure the error/panic lines are emitted as an ::error::
+        # annotation (job logs unreachable from the sandbox — see fmt step).
+        run: |
+          set +e
+          out=$(cargo test --workspace 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            ann=$(printf '%s\n' "$out" | grep -E 'error|panicked|FAILED|failures:' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit "$status"
+          fi
