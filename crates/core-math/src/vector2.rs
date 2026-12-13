@@ -58,11 +58,15 @@ impl Vector2 {
     /// for the zero vector (matching Godot's `normalized()`).
     #[inline]
     pub fn normalized(self) -> Self {
-        let l = self.length();
+        // Matches Godot's normalize(): non-finite input falls back to zero.
+        if !self.is_finite() {
+            return Self::ZERO;
+        }
+        let l = self.length_squared();
         if l == 0.0 {
             return Self::ZERO;
         }
-        self / l
+        self / l.sqrt()
     }
 
     /// Returns a copy of this vector limited to a maximum length of
@@ -105,6 +109,54 @@ impl Vector2 {
     #[inline]
     pub fn angle_to_point(self, to: Self) -> f32 {
         (to.y - self.y).atan2(to.x - self.x)
+    }
+
+    /// Returns the angle of this vector in radians (Godot `Vector2::angle`).
+    #[inline]
+    pub fn angle(self) -> f32 {
+        self.y.atan2(self.x)
+    }
+
+    /// Returns a copy of this vector rotated by `by` radians (Godot
+    /// `Vector2::rotated`).
+    #[inline]
+    pub fn rotated(self, by: f32) -> Self {
+        let sine = by.sin();
+        let cosi = by.cos();
+        Self::new(self.x * cosi - self.y * sine, self.x * sine + self.y * cosi)
+    }
+
+    /// Returns the unit vector pointing at `radians` (Godot
+    /// `Vector2::from_angle`).
+    #[inline]
+    pub fn from_angle(radians: f32) -> Self {
+        Self::new(radians.cos(), radians.sin())
+    }
+
+    /// Spherical interpolation toward `to` (Godot `Vector2::slerp`):
+    /// rotates by the interpolated angle while lerping the length;
+    /// zero-length inputs fall back to [`lerp`](Self::lerp).
+    #[inline]
+    pub fn slerp(self, to: Self, weight: f32) -> Self {
+        let start_length_sq = self.length_squared();
+        let end_length_sq = to.length_squared();
+        if start_length_sq == 0.0 || end_length_sq == 0.0 {
+            return self.lerp(to, weight);
+        }
+        let start_length = start_length_sq.sqrt();
+        let result_length = crate::math::lerp(start_length, end_length_sq.sqrt(), weight);
+        let angle = self.angle_to(to);
+        self.rotated(angle * weight) * (result_length / start_length)
+    }
+
+    /// Cubic interpolation between `self` and `to` with tangents `pre_a`
+    /// and `post_b` (Godot `Vector2::cubic_interpolate`).
+    #[inline]
+    pub fn cubic_interpolate(self, to: Self, pre_a: Self, post_b: Self, weight: f32) -> Self {
+        Self::new(
+            crate::math::cubic_interpolate(self.x, to.x, pre_a.x, post_b.x, weight),
+            crate::math::cubic_interpolate(self.y, to.y, pre_a.y, post_b.y, weight),
+        )
     }
 
     /// Returns the aspect ratio (`x / y`); `inf`/`NaN` when `y == 0.0`,
@@ -222,6 +274,34 @@ impl Vector2 {
     #[inline]
     pub fn is_zero(self) -> bool {
         self.x == 0.0 && self.y == 0.0
+    }
+
+    /// Componentwise approximate equality (Godot `Vector2::is_equal_approx`).
+    #[inline]
+    pub fn is_equal_approx(self, other: Self) -> bool {
+        crate::math::is_equal_approx(self.x, other.x)
+            && crate::math::is_equal_approx(self.y, other.y)
+    }
+
+    /// Componentwise exact equality with NaN equal to NaN (Godot
+    /// `Vector2::is_same`).
+    #[inline]
+    pub fn is_same(self, other: Self) -> bool {
+        crate::math::is_same(self.x, other.x) && crate::math::is_same(self.y, other.y)
+    }
+
+    /// Returns `true` when all components are finite (Godot
+    /// `Vector2::is_finite`).
+    #[inline]
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite()
+    }
+
+    /// Returns `true` when all components are within `CMP_EPSILON` of zero
+    /// (Godot `Vector2::is_zero_approx`).
+    #[inline]
+    pub fn is_zero_approx(self) -> bool {
+        crate::math::is_zero_approx(self.x) && crate::math::is_zero_approx(self.y)
     }
 }
 

@@ -72,11 +72,15 @@ impl Vector3 {
     /// for the zero vector (matching Godot's `normalized()`).
     #[inline]
     pub fn normalized(self) -> Self {
-        let l = self.length();
+        // Matches Godot's normalize(): non-finite input falls back to zero.
+        if !self.is_finite() {
+            return Self::ZERO;
+        }
+        let l = self.length_squared();
         if l == 0.0 {
             return Self::ZERO;
         }
-        self / l
+        self / l.sqrt()
     }
 
     /// Returns a copy of this vector limited to a maximum length of
@@ -233,6 +237,50 @@ impl Vector3 {
     #[inline]
     pub fn is_zero(self) -> bool {
         self.x == 0.0 && self.y == 0.0 && self.z == 0.0
+    }
+
+    /// Componentwise approximate equality (Godot `Vector3::is_equal_approx`).
+    #[inline]
+    pub fn is_equal_approx(self, other: Self) -> bool {
+        crate::math::is_equal_approx(self.x, other.x)
+            && crate::math::is_equal_approx(self.y, other.y)
+            && crate::math::is_equal_approx(self.z, other.z)
+    }
+
+    /// Componentwise exact equality with NaN equal to NaN (Godot
+    /// `Vector3::is_same`).
+    #[inline]
+    pub fn is_same(self, other: Self) -> bool {
+        crate::math::is_same(self.x, other.x)
+            && crate::math::is_same(self.y, other.y)
+            && crate::math::is_same(self.z, other.z)
+    }
+
+    /// Returns `true` when all components are finite (Godot
+    /// `Vector3::is_finite`).
+    #[inline]
+    pub fn is_finite(self) -> bool {
+        self.x.is_finite() && self.y.is_finite() && self.z.is_finite()
+    }
+
+    /// Returns `true` when all components are within `CMP_EPSILON` of zero
+    /// (Godot `Vector3::is_zero_approx`).
+    #[inline]
+    pub fn is_zero_approx(self) -> bool {
+        crate::math::is_zero_approx(self.x)
+            && crate::math::is_zero_approx(self.y)
+            && crate::math::is_zero_approx(self.z)
+    }
+
+    /// Cubic interpolation between `self` and `to` with tangents `pre_a`
+    /// and `post_b` (Godot `Vector3::cubic_interpolate`).
+    #[inline]
+    pub fn cubic_interpolate(self, to: Self, pre_a: Self, post_b: Self, weight: f32) -> Self {
+        Self::new(
+            crate::math::cubic_interpolate(self.x, to.x, pre_a.x, post_b.x, weight),
+            crate::math::cubic_interpolate(self.y, to.y, pre_a.y, post_b.y, weight),
+            crate::math::cubic_interpolate(self.z, to.z, pre_a.z, post_b.z, weight),
+        )
     }
 }
 

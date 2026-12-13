@@ -15,8 +15,9 @@ pub struct Plane {
     pub d: f32,
 }
 
-/// Godot's float comparison epsilon (`CMP_EPSILON`, `math_defs.h`).
-pub const CMP_EPSILON: f32 = 0.00001;
+/// Godot's float comparison epsilon — re-exported from [`crate::math`]
+/// (single source of truth, `math_defs.h`).
+pub use crate::math::CMP_EPSILON;
 
 impl Plane {
     /// Creates a plane from a normal and `d` (Godot `Plane(normal, d)`).
