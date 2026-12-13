@@ -78,6 +78,28 @@ scons platform=linuxbsd target=template_release modules_enabled_by_default=no mo
 p50/p95), no material regression (see exit criteria in `03-roadmap.md`).
 **Do not compare across different configs** (e.g., dev vs release, single vs double).
 
+### 3.1 Measurement collection channels (FACT, 2026-12-13)
+
+Job **logs are unreachable from the sandbox** (blocked hosts — see
+`08-ci-and-resources.md`), so baseline numbers are collected via:
+
+1. **`::notice::` annotations** — emitted by the additive
+   `Baseline measurements (startup, RSS, size)` and `Baseline artifact sizes
+   (stripped)` steps in `.github/workflows/linux_builds.yml` (gated:
+   `baseline-measure: true` on *Editor w/ Mono*; sizes on all `artifact: true`
+   entries). Read via
+   `GET /repos/.../check-runs/{id}/annotations`. Contents: 5× `--headless
+   --quit` wall time (mean/min/max/stdev, warmup excluded), max RSS, binary
+   and stripped-artifact sizes.
+2. **Actions job API step timings** — `GET /repos/.../actions/jobs/{id}`
+   returns per-step `started_at`/`completed_at` (build wall time, unit-test
+   step duration incl. doctest + GDScript suite — `dev_mode` implies
+   `tests=yes`, and `modules/gdscript/tests/test_gdscript.cpp` runs inside
+   `--test`).
+3. **Job/step conclusions** — pass/fail evidence with run IDs.
+
+Each recorded number in §4 must cite its run/job ID. No number without a run.
+
 ## 5. What "baseline buildable" means during Rust development
 
 - **[FACT]** C++ baseline must remain buildable in CI throughout Rust development.
