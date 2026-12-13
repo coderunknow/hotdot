@@ -68,7 +68,7 @@ jobs:
           status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            ann=$(printf '%s\n' "$out" | grep -E 'error|warning: |panicked' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            ann=$(printf '%s\n' "$out" | grep -E 'error|warning: |panicked|^ *--> |expected|^ *found |note: ' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
             echo "::error::$ann"
             exit "$status"
           fi
@@ -95,7 +95,7 @@ jobs:
           status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            ann=$(printf '%s\n' "$out" | grep -E 'error|panicked|FAILED|failures:' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            ann=$(printf '%s\n' "$out" | grep -E 'error|panicked|FAILED|failures:|^ *--> |expected|^ *found ' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
             echo "::error::$ann"
             exit "$status"
           fi

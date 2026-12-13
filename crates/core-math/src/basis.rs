@@ -7,8 +7,8 @@
 //! formatting is deferred; `is_symmetric` (upstream `MATH_CHECKS`-only)
 //! stays private to [`Basis::diagonalize`].
 use crate::math::{
-    self, acos, asin, is_equal_approx, is_equal_approx_with_tol, is_zero_approx, signf,
-    EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
+    self, acos, asin, is_equal_approx, is_equal_approx_with_tol, is_zero_approx, signf, EulerOrder,
+    CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
 };
 use crate::quaternion::Quaternion;
 use crate::vector3::Vector3;

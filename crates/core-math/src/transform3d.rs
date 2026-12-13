@@ -531,7 +531,10 @@ mod tests {
         // xform_inv (transpose) does NOT round-trip with non-uniform
         // scale — upstream documents this as unsafe.
         let got = t.xform_inv(t.xform(p));
-        assert!((got - p).length() > 0.1, "transpose should not invert scale");
+        assert!(
+            (got - p).length() > 0.1,
+            "transpose should not invert scale",
+        );
     }
 
     #[test]
@@ -570,7 +573,10 @@ mod tests {
                         let lo = [out.position.x, out.position.y, out.position.z][i];
                         let hi = [out.get_end().x, out.get_end().y, out.get_end().z][i];
                         let c = [tc.x, tc.y, tc.z][i];
-                        assert!(c >= lo - EPS && c <= hi + EPS, "corner {tc:?} outside {out:?}");
+                        assert!(
+                c >= lo - EPS && c <= hi + EPS,
+                "corner {tc:?} outside {out:?}",
+            );
                     }
                 }
             }

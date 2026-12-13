@@ -245,7 +245,10 @@ impl Quaternion {
             // standard case (slerp)
             let omega = acos(cosom);
             let sinom = omega.sin();
-            (((1.0 - weight) * omega).sin() / sinom, (weight * omega).sin() / sinom)
+            (
+                ((1.0 - weight) * omega).sin() / sinom,
+                (weight * omega).sin() / sinom,
+            )
         } else {
             // very close: linear interpolation
             (1.0 - weight, weight)
