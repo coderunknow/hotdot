@@ -117,6 +117,19 @@
 - No C++ FFI in the final engine; no Godot C++ code in any Rust crate.
 - Update `04-port-matrix.md` + `07-decisions.md` + this file every PR.
 
+## State snapshot (2026-12-13, resume #3 — D3 green)
+
+- Branch `arena/8eeac7dd-hotdot`; **D3 delivered**: `color.rs`, `ok_color.rs`,
+  `projection.rs`, math `round/floor/ceil/fmod/pow`, `Plane::get_center`/
+  `intersect_3`, `Vector3::slerp`/`outer`, `Vector4::IndexMut` — CI full green
+  at `2182e11` (run `49115504955`: fmt/clippy/bench/test×3 all success, 134
+  core-math tests). Root causes fixed with regression tests: get_z_far f32
+  catastrophic cancellation (tolerance-based asserts, C++ real_t=f32 parity),
+  far-plane normalize amplification (~0.2 at z_far=400), is_same-identity
+  expectation, OK-HSV vs HSV value-space mixup, slerp insertion-anchor slip.
+- PR #6 umbrella open (D1/D2/D3 in; **no merge without user go-ahead**).
+- Next: Phase 1.2 remainder → 1.3 → … → 11.
+
 ## State snapshot (2026-12-13, resume #2)
 
 - Branch `arena/be955f51-hotdot`; base `fd810ca` (master = PRs #1–#4 merged).
