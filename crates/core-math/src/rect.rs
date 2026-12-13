@@ -174,7 +174,6 @@ impl Rect2 {
         let max = (r.position + r.size).max(point);
         Self::new(min, max - min)
     }
-
 }
 
 /// Element access: `r[0]` = position, `r[1]` = size

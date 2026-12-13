@@ -71,7 +71,7 @@ impl Vector4 {
         if l == 0.0 {
             *self = Self::ZERO;
         } else {
-            *self = *self / l.sqrt();
+            *self /= l.sqrt();
         }
     }
 

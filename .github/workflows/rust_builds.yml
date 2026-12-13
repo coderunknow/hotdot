@@ -127,17 +127,21 @@ jobs:
           BASE_SHA="${{ github.event.pull_request.base.sha }}"
           git fetch --no-tags --depth=1 origin "$BASE_SHA"
           git worktree add --detach /tmp/bench-base "$BASE_SHA"
-          # Base side first; shared target dir so criterion stores it as the
-          # comparison baseline for the head run that follows.
+          # Base side first, in its OWN target dir: sharing one target dir
+          # across the two checkouts lets the base build's artifacts satisfy
+          # head-side units (measured: head bench then failed with
+          # E0432 unresolved `core_math::Vector3` against the base rlib).
           set +e
-          (cd /tmp/bench-base && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
+          (cd /tmp/bench-base && CARGO_TARGET_DIR=/tmp/bench-base-target \
             cargo bench --workspace 2>&1 | tee /tmp/bench-base.out)
           status=$?
           set -e
-          # Fallback if criterion wrote under the worktree's own target/.
-          if [ ! -d target/criterion ] && [ -d /tmp/bench-base/target/criterion ]; then
+          # Hand criterion's results to the head run as its comparison
+          # baseline (same criterion version: identical lockfile).
+          if [ -d /tmp/bench-base-target/criterion ]; then
             mkdir -p target
-            cp -r /tmp/bench-base/target/criterion target/
+            rm -rf target/criterion
+            cp -r /tmp/bench-base-target/criterion target/criterion
           fi
           if [ "$status" -ne 0 ]; then
             ann=$(grep -E 'error|panicked' /tmp/bench-base.out | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')

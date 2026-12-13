@@ -93,7 +93,7 @@ impl Vector3 {
         if l == 0.0 {
             *self = Self::ZERO;
         } else {
-            *self = *self / l.sqrt();
+            *self /= l.sqrt();
         }
     }
 
@@ -575,7 +575,7 @@ impl Vector3 {
     #[inline]
     pub fn octahedron_encode(self) -> Vector2 {
         let mut n = self;
-        n = n / (self.x.abs() + self.y.abs() + self.z.abs());
+        n /= self.x.abs() + self.y.abs() + self.z.abs();
         let mut o = Vector2::ZERO;
         if n.z >= 0.0 {
             o.x = n.x;
@@ -1330,8 +1330,14 @@ mod tests {
         let b = Vector3::new(0.5, 1.5, -0.5);
         let pre = Vector3::new(-1.0, 0.0, 1.0);
         let post = Vector3::new(2.0, 0.5, -1.0);
-        assert_v3_approx(s.cubic_interpolate_in_time(b, pre, post, 0.0, 1.0, -1.0, 2.0), s);
-        assert_v3_approx(s.cubic_interpolate_in_time(b, pre, post, 1.0, 1.0, -1.0, 2.0), b);
+        assert_v3_approx(
+            s.cubic_interpolate_in_time(b, pre, post, 0.0, 1.0, -1.0, 2.0),
+            s,
+        );
+        assert_v3_approx(
+            s.cubic_interpolate_in_time(b, pre, post, 1.0, 1.0, -1.0, 2.0),
+            b,
+        );
     }
 
     #[test]
@@ -1371,7 +1377,10 @@ mod tests {
         let mut z = Vector3::new(1.0, 2.0, 3.0);
         z.zero();
         assert_eq!(z, Vector3::ZERO);
-        assert_v3_approx(Vector3::new(0.0, 3.0, 4.0).normalized(), Vector3::new(0.0, 0.6, 0.8));
+        assert_v3_approx(
+            Vector3::new(0.0, 3.0, 4.0).normalized(),
+            Vector3::new(0.0, 0.6, 0.8),
+        );
     }
 
     #[test]

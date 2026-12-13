@@ -76,7 +76,7 @@ impl Vector2 {
         if l == 0.0 {
             *self = Self::ZERO;
         } else {
-            *self = *self / l.sqrt();
+            *self /= l.sqrt();
         }
     }
 
@@ -392,10 +392,7 @@ impl Vector2 {
     /// (Godot `Vector2::clamp`).
     #[inline]
     pub fn clamp(self, min: Self, max: Self) -> Self {
-        Self::new(
-            self.x.clamp(min.x, max.x),
-            self.y.clamp(min.y, max.y),
-        )
+        Self::new(self.x.clamp(min.x, max.x), self.y.clamp(min.y, max.y))
     }
 
     /// Returns this vector with each component clamped to `[min, max]`
@@ -1060,10 +1057,7 @@ mod tests {
         assert_v2_approx(v.minf(0.0), Vector2::new(-5.0, 0.0));
         assert_v2_approx(v.maxf(0.0), Vector2::new(0.0, 0.5));
         // posmod.
-        assert_v2_approx(
-            Vector2::new(-1.5, 5.0).posmod(2.0),
-            Vector2::new(0.5, 1.0),
-        );
+        assert_v2_approx(Vector2::new(-1.5, 5.0).posmod(2.0), Vector2::new(0.5, 1.0));
         // Axis indices.
         assert_eq!(Vector2::new(5.0, 9.0).min_axis_index(), 0);
         assert_eq!(Vector2::new(5.0, 9.0).max_axis_index(), 1);
@@ -1071,10 +1065,11 @@ mod tests {
         assert_v2_approx(Vector2::new(2.0, 4.0).inverse(), Vector2::new(0.5, 0.25));
         assert!(Vector2::new(1.0, 0.0).is_normalized());
         assert!(!Vector2::new(2.0, 0.0).is_normalized());
-        // plane_project: project onto the X axis as a normal with d = 0.
+        // plane_project removes the normal component: vec − n (n·vec − d)
+        // with n = (1,0), d = 0, vec = (3,4) -> (0,4).
         assert_v2_approx(
             Vector2::new(1.0, 0.0).plane_project(0.0, Vector2::new(3.0, 4.0)),
-            Vector2::new(3.0, 0.0),
+            Vector2::new(0.0, 4.0),
         );
         // Bezier endpoints.
         let s = Vector2::ZERO;
