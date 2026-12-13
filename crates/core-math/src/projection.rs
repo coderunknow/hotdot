@@ -260,12 +260,12 @@ impl Projection {
     /// Light-atlas UV remap (Godot `set_light_atlas_rect`).
     pub fn set_light_atlas_rect(&mut self, rect: Rect2) {
         let mut m = self.to_flat();
-        m[0] = rect.size.width;
+        m[0] = rect.size.x;
         m[1] = 0.0;
         m[2] = 0.0;
         m[3] = 0.0;
         m[4] = 0.0;
-        m[5] = rect.size.height;
+        m[5] = rect.size.y;
         m[6] = 0.0;
         m[7] = 0.0;
         m[8] = 0.0;
@@ -652,7 +652,7 @@ impl Projection {
     /// Horizontal FOV in degrees (Godot `get_fov`).
     pub fn get_fov(self) -> f32 {
         if self.columns[2][0] == 0.0 {
-            math::rad_to_deg(2.0 * (1.0).atan2(self.columns[0][0]))
+            math::rad_to_deg(2.0 * 1.0_f32.atan2(self.columns[0][0]))
         } else {
             // Asymmetric frustum: left and right angles separately.
             let right = (self.columns[2][0] + 1.0).atan2(self.columns[0][0]);

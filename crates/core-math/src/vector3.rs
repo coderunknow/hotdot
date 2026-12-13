@@ -315,6 +315,43 @@ impl Vector3 {
             crate::math::cubic_interpolate(self.z, to.z, pre_a.z, post_b.z, weight),
         )
     }
+
+    /// Spherical interpolation between directions, preserving the
+    /// interpolated length (Godot `Vector3::slerp`). Zero-length or
+    /// collinear inputs fall back to `lerp` (upstream `unlikely`
+    /// branches).
+    pub fn slerp(self, to: Self, weight: f32) -> Self {
+        let start_length_sq = self.length_squared();
+        let end_length_sq = to.length_squared();
+        if start_length_sq == 0.0 || end_length_sq == 0.0 {
+            return self.lerp(to, weight);
+        }
+        let axis = self.cross(to);
+        let axis_length_sq = axis.length_squared();
+        if axis_length_sq == 0.0 {
+            return self.lerp(to, weight);
+        }
+        let axis = axis / axis_length_sq.sqrt();
+        let start_length = start_length_sq.sqrt();
+        let result_length = crate::math::lerp(start_length, end_length_sq.sqrt(), weight);
+        let angle = self.angle_to(to);
+        self.rotate(axis, angle * weight) * (result_length / start_length)
+    }
+
+    /// Dyadic product (Godot `Vector3::outer`): rows `v_i * with_j`.
+    pub fn outer(self, with: Self) -> crate::basis::Basis {
+        crate::basis::Basis::from_elements(
+            self.x * with.x,
+            self.x * with.y,
+            self.x * with.z,
+            self.y * with.x,
+            self.y * with.y,
+            self.y * with.z,
+            self.z * with.x,
+            self.z * with.y,
+            self.z * with.z,
+        )
+    }
 }
 
 impl Add for Vector3 {
@@ -474,42 +511,6 @@ impl From<(f32, f32, f32)> for Vector3 {
 /// 3D vector using 32-bit integer coordinates (Godot `Vector3i`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Vector3i {
-    /// Spherical interpolation between directions, preserving the
-    /// interpolated length (Godot `Vector3::slerp`). Zero-length or
-    /// collinear inputs fall back to `lerp` (upstream `unlikely`
-    /// branches).
-    pub fn slerp(self, to: Self, weight: f32) -> Self {
-        let start_length_sq = self.length_squared();
-        let end_length_sq = to.length_squared();
-        if start_length_sq == 0.0 || end_length_sq == 0.0 {
-            return self.lerp(to, weight);
-        }
-        let axis = self.cross(to);
-        let axis_length_sq = axis.length_squared();
-        if axis_length_sq == 0.0 {
-            return self.lerp(to, weight);
-        }
-        let axis = axis / axis_length_sq.sqrt();
-        let start_length = start_length_sq.sqrt();
-        let result_length = crate::math::lerp(start_length, end_length_sq.sqrt(), weight);
-        let angle = self.angle_to(to);
-        self.rotate(axis, angle * weight) * (result_length / start_length)
-    }
-
-    /// Dyadic product (Godot `Vector3::outer`): rows `v_i * with_j`.
-    pub fn outer(self, with: Self) -> crate::basis::Basis {
-        crate::basis::Basis::from_elements(
-            self.x * with.x,
-            self.x * with.y,
-            self.x * with.z,
-            self.y * with.x,
-            self.y * with.y,
-            self.y * with.z,
-            self.z * with.x,
-            self.z * with.y,
-            self.z * with.z,
-        )
-    }
 
     /// X axis coordinate.
     pub x: i32,
