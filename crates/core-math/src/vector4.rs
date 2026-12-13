@@ -53,15 +53,32 @@ impl Vector4 {
     /// for the zero vector (matching Godot's `normalized()`).
     #[inline]
     pub fn normalized(self) -> Self {
-        // Matches Godot's normalize(): non-finite input falls back to zero.
+        let mut v = self;
+        v.normalize();
+        v
+    }
+
+    /// Normalizes this vector in place (Godot `Vector4::normalize`):
+    /// non-finite input or zero length falls back to zero (the upstream
+    /// `WARN_PRINT` is omitted per porting conventions).
+    #[inline]
+    pub fn normalize(&mut self) {
         if !self.is_finite() {
-            return Self::ZERO;
+            *self = Self::ZERO;
+            return;
         }
         let l = self.length_squared();
         if l == 0.0 {
-            return Self::ZERO;
+            *self = Self::ZERO;
+        } else {
+            *self = *self / l.sqrt();
         }
-        self / l.sqrt()
+    }
+
+    /// Sets all components to `0.0` (Godot `Vector4::zero`).
+    #[inline]
+    pub fn zero(&mut self) {
+        *self = Self::ZERO;
     }
 
     /// Returns the squared distance between this vector and `to`.
@@ -202,10 +219,137 @@ impl Vector4 {
         idx
     }
 
-    /// Returns `true` when all components are exactly `0.0`.
+    /// Snaps this vector in place to a multiple of `step` per component
+    /// (Godot `Vector4::snap`).
     #[inline]
-    pub fn is_zero(self) -> bool {
-        self.x == 0.0 && self.y == 0.0 && self.z == 0.0 && self.w == 0.0
+    pub fn snap(&mut self, step: Self) {
+        *self = Self::new(
+            crate::math::snapped(self.x, step.x),
+            crate::math::snapped(self.y, step.y),
+            crate::math::snapped(self.z, step.z),
+            crate::math::snapped(self.w, step.w),
+        );
+    }
+
+    /// Snaps this vector in place to a multiple of the scalar `step`
+    /// (Godot `Vector4::snapf`).
+    #[inline]
+    pub fn snapf(&mut self, step: f32) {
+        *self = Self::new(
+            crate::math::snapped(self.x, step),
+            crate::math::snapped(self.y, step),
+            crate::math::snapped(self.z, step),
+            crate::math::snapped(self.w, step),
+        );
+    }
+
+    /// Returns this vector snapped to a multiple of `step` per component;
+    /// components are unchanged when `step == 0.0` (Godot
+    /// `Vector4::snapped`, `Math::snapped`).
+    #[inline]
+    pub fn snapped(self, step: Self) -> Self {
+        let mut v = self;
+        v.snap(step);
+        v
+    }
+
+    /// Returns this vector snapped to a multiple of the scalar `step`
+    /// (Godot `Vector4::snappedf`).
+    #[inline]
+    pub fn snappedf(self, step: f32) -> Self {
+        let mut v = self;
+        v.snapf(step);
+        v
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector4::clamp`).
+    #[inline]
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        Self::new(
+            self.x.clamp(min.x, max.x),
+            self.y.clamp(min.y, max.y),
+            self.z.clamp(min.z, max.z),
+            self.w.clamp(min.w, max.w),
+        )
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector4::clampf`).
+    #[inline]
+    pub fn clampf(self, min: f32, max: f32) -> Self {
+        Self::new(
+            self.x.clamp(min, max),
+            self.y.clamp(min, max),
+            self.z.clamp(min, max),
+            self.w.clamp(min, max),
+        )
+    }
+
+    /// Component-wise minimum against a scalar (Godot `Vector4::minf`).
+    #[inline]
+    pub fn minf(self, scalar: f32) -> Self {
+        Self::new(
+            self.x.min(scalar),
+            self.y.min(scalar),
+            self.z.min(scalar),
+            self.w.min(scalar),
+        )
+    }
+
+    /// Component-wise maximum against a scalar (Godot `Vector4::maxf`).
+    #[inline]
+    pub fn maxf(self, scalar: f32) -> Self {
+        Self::new(
+            self.x.max(scalar),
+            self.y.max(scalar),
+            self.z.max(scalar),
+            self.w.max(scalar),
+        )
+    }
+
+    /// Positive modulo per component with a scalar divisor (Godot
+    /// `Vector4::posmod`, `Math::fposmod`).
+    #[inline]
+    pub fn posmod(self, modulo: f32) -> Self {
+        Self::new(
+            crate::math::fposmod(self.x, modulo),
+            crate::math::fposmod(self.y, modulo),
+            crate::math::fposmod(self.z, modulo),
+            crate::math::fposmod(self.w, modulo),
+        )
+    }
+
+    /// Positive modulo per component with per-component divisors (Godot
+    /// `Vector4::posmodv`).
+    #[inline]
+    pub fn posmodv(self, modv: Self) -> Self {
+        Self::new(
+            crate::math::fposmod(self.x, modv.x),
+            crate::math::fposmod(self.y, modv.y),
+            crate::math::fposmod(self.z, modv.z),
+            crate::math::fposmod(self.w, modv.w),
+        )
+    }
+
+    /// Componentwise reciprocal (Godot `Vector4::inverse`).
+    #[inline]
+    pub fn inverse(self) -> Self {
+        Self::new(1.0 / self.x, 1.0 / self.y, 1.0 / self.z, 1.0 / self.w)
+    }
+
+    /// `true` when the length is approximately `1` (Godot
+    /// `Vector4::is_normalized`; uses `length_squared` like upstream).
+    #[inline]
+    pub fn is_normalized(self) -> bool {
+        crate::math::is_equal_approx_with_tol(self.length_squared(), 1.0, crate::math::UNIT_EPSILON)
+    }
+
+    /// Unit vector from this vector toward `to` (Godot
+    /// `Vector4::direction_to`); zero when the distance is zero.
+    #[inline]
+    pub fn direction_to(self, to: Self) -> Self {
+        (to - self).normalized()
     }
 
     /// Componentwise approximate equality (Godot `Vector4::is_equal_approx`).
@@ -253,6 +397,36 @@ impl Vector4 {
             crate::math::cubic_interpolate(self.y, to.y, pre_a.y, post_b.y, weight),
             crate::math::cubic_interpolate(self.z, to.z, pre_a.z, post_b.z, weight),
             crate::math::cubic_interpolate(self.w, to.w, pre_a.w, post_b.w, weight),
+        )
+    }
+
+    /// Time-parameterized cubic interpolation (Godot
+    /// `Vector4::cubic_interpolate_in_time`, Barry-Goldman).
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub fn cubic_interpolate_in_time(
+        self,
+        to: Self,
+        pre_a: Self,
+        post_b: Self,
+        weight: f32,
+        b_t: f32,
+        pre_a_t: f32,
+        post_b_t: f32,
+    ) -> Self {
+        Self::new(
+            crate::math::cubic_interpolate_in_time(
+                self.x, to.x, pre_a.x, post_b.x, weight, b_t, pre_a_t, post_b_t,
+            ),
+            crate::math::cubic_interpolate_in_time(
+                self.y, to.y, pre_a.y, post_b.y, weight, b_t, pre_a_t, post_b_t,
+            ),
+            crate::math::cubic_interpolate_in_time(
+                self.z, to.z, pre_a.z, post_b.z, weight, b_t, pre_a_t, post_b_t,
+            ),
+            crate::math::cubic_interpolate_in_time(
+                self.w, to.w, pre_a.w, post_b.w, weight, b_t, pre_a_t, post_b_t,
+            ),
         )
     }
 }
@@ -776,16 +950,57 @@ mod tests {
     }
 
     #[test]
-    fn indexing_and_zero_check() {
+    fn indexing_and_bounds() {
         let v = Vector4::new(7.0, 9.0, 11.0, 13.0);
         assert_eq!(v[0], 7.0);
         assert_eq!(v[1], 9.0);
         assert_eq!(v[2], 11.0);
         assert_eq!(v[3], 13.0);
-        assert!(Vector4::ZERO.is_zero());
-        assert!(!v.is_zero());
         let result = std::panic::catch_unwind(|| v[4]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn snap_and_family_coverage() {
+        // Regression: snapped() takes a Vector4 step; snappedf() scalar.
+        assert_v4_approx(
+            Vector4::new(1.4, -1.6, 2.0, 0.6).snapped(Vector4::new(1.0, 0.5, 2.0, 1.0)),
+            Vector4::new(1.0, -1.5, 2.0, 1.0),
+        );
+        assert_v4_approx(
+            Vector4::new(1.4, -1.6, 2.0, 0.6).snappedf(1.0),
+            Vector4::new(1.0, -2.0, 2.0, 1.0),
+        );
+        let mut v = Vector4::new(1.4, -1.6, 2.0, 0.6);
+        v.snapf(1.0);
+        assert_v4_approx(v, Vector4::new(1.0, -2.0, 2.0, 1.0));
+        // clamp / minf / maxf / posmod.
+        let c = Vector4::new(-5.0, 0.5, 15.0, 2.5);
+        assert_v4_approx(c.clampf(0.0, 1.0), Vector4::new(0.0, 0.5, 1.0, 1.0));
+        assert_v4_approx(c.minf(0.0), Vector4::new(-5.0, 0.0, 0.0, 0.0));
+        assert_v4_approx(c.maxf(0.0), Vector4::new(0.0, 0.5, 15.0, 2.5));
+        assert_v4_approx(
+            Vector4::new(-1.5, 5.0, 2.5, -0.5).posmod(2.0),
+            Vector4::new(0.5, 1.0, 0.5, 1.5),
+        );
+        // inverse / is_normalized / direction_to.
+        assert_v4_approx(
+            Vector4::new(2.0, 4.0, 8.0, 1.0).inverse(),
+            Vector4::new(0.5, 0.25, 0.125, 1.0),
+        );
+        assert!(Vector4::new(1.0, 0.0, 0.0, 0.0).is_normalized());
+        assert!(!Vector4::new(2.0, 0.0, 0.0, 0.0).is_normalized());
+        assert_v4_approx(
+            Vector4::new(1.0, 1.0, 1.0, 1.0).direction_to(Vector4::new(3.0, 1.0, 1.0, 1.0)),
+            Vector4::new(1.0, 0.0, 0.0, 0.0),
+        );
+        // normalize / zero in place.
+        let mut n = Vector4::new(0.0, 3.0, 4.0, 0.0);
+        n.normalize();
+        assert_v4_approx(n, Vector4::new(0.0, 0.6, 0.8, 0.0));
+        let mut z = Vector4::new(1.0, 2.0, 3.0, 4.0);
+        z.zero();
+        assert_eq!(z, Vector4::ZERO);
     }
 
     #[test]

@@ -11,11 +11,10 @@
 //! differential golden tests against the C++ baseline run per subsystem
 //! before it can be marked `validated` in
 //! `docs/rust-port/04-port-matrix.md`. Deferred (pending source audit or
-//! dependent types, not faked): octahedral `Vector3` encodings,
-//! `project`/`refract`, exact negative-size `Rect2`/`AABB` edge
+//! dependent types, not faked): exact negative-size `Rect2`/`AABB` edge
 //! behavior, `Vector`-container xform overloads (Phase 1.4),
-//! `Projection`/`Color` (next batch), `String` formatting, and
-//! differential edge-case validation of `looking_at`/`interpolate_with`.
+//! `String` formatting, and differential edge-case validation of
+//! `looking_at`/`interpolate_with`.
 //!
 //! Precision: single-precision (`real_t` = `f32`), matching the default Godot
 //! build. The `precision=double` build variant is a future feature flag.

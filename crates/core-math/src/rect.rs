@@ -147,18 +147,6 @@ impl Rect2 {
         Self::new(min, max - min)
     }
 
-    /// Returns `true` if this rectangle and the circle at `center` with
-    /// radius `radius` overlap (Godot `Rect2.intersects_circle`).
-    #[inline]
-    pub fn intersects_circle(self, center: Vector2, radius: f32) -> bool {
-        let r = self.abs();
-        let closest = Vector2::new(
-            center.x.clamp(r.position.x, r.position.x + r.size.x),
-            center.y.clamp(r.position.y, r.position.y + r.size.y),
-        );
-        center.distance_squared_to(closest) <= radius * radius
-    }
-
     /// Returns a copy grown by `amount` on all sides (Godot `Rect2.grow`).
     #[inline]
     pub fn grow(self, amount: f32) -> Self {
@@ -187,12 +175,6 @@ impl Rect2 {
         Self::new(min, max - min)
     }
 
-    /// Returns a copy with position and size snapped to `step` per
-    /// component (Godot `Rect2.snapped`).
-    #[inline]
-    pub fn snapped(self, step: f32) -> Self {
-        Self::new(self.position.snapped(step), self.size.snapped(step))
-    }
 }
 
 /// Element access: `r[0]` = position, `r[1]` = size
@@ -504,15 +486,6 @@ mod tests {
             e,
             Rect2::new(Vector2::new(0.0, 10.0), Vector2::new(20.0, 20.0))
         );
-        let s = Rect2::new(Vector2::new(1.4, -1.6), Vector2::new(3.0, 3.0)).snapped(1.0);
-        assert_eq!(
-            s,
-            Rect2::new(Vector2::new(1.0, -2.0), Vector2::new(3.0, 3.0))
-        );
-        // Circle: center outside, within radius of the edge.
-        assert!(r.intersects_circle(Vector2::new(8.0, 15.0), 3.0));
-        assert!(!r.intersects_circle(Vector2::new(8.0, 15.0), 1.0));
-        assert!(r.intersects_circle(Vector2::new(15.0, 15.0), 100.0));
     }
 
     #[test]

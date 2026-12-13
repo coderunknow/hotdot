@@ -58,15 +58,32 @@ impl Vector2 {
     /// for the zero vector (matching Godot's `normalized()`).
     #[inline]
     pub fn normalized(self) -> Self {
-        // Matches Godot's normalize(): non-finite input falls back to zero.
+        let mut v = self;
+        v.normalize();
+        v
+    }
+
+    /// Normalizes this vector in place (Godot `Vector2::normalize`):
+    /// non-finite input or zero length falls back to zero (the upstream
+    /// `WARN_PRINT` is omitted per porting conventions).
+    #[inline]
+    pub fn normalize(&mut self) {
         if !self.is_finite() {
-            return Self::ZERO;
+            *self = Self::ZERO;
+            return;
         }
         let l = self.length_squared();
         if l == 0.0 {
-            return Self::ZERO;
+            *self = Self::ZERO;
+        } else {
+            *self = *self / l.sqrt();
         }
-        self / l.sqrt()
+    }
+
+    /// Sets both components to `0.0` (Godot `Vector2::zero`).
+    #[inline]
+    pub fn zero(&mut self) {
+        *self = Self::ZERO;
     }
 
     /// Returns a copy of this vector limited to a maximum length of
@@ -111,6 +128,39 @@ impl Vector2 {
         (to.y - self.y).atan2(to.x - self.x)
     }
 
+    /// Unit vector from this vector toward `to` (Godot
+    /// `Vector2::direction_to`); zero when the distance is zero.
+    #[inline]
+    pub fn direction_to(self, to: Self) -> Self {
+        (to - self).normalized()
+    }
+
+    /// Projects this vector onto `to` (Godot `Vector2::project`).
+    #[inline]
+    pub fn project(self, to: Self) -> Self {
+        to * (self.dot(to) / to.length_squared())
+    }
+
+    /// Positive modulo per component with a scalar divisor (Godot
+    /// `Vector2::posmod`, `Math::fposmod`).
+    #[inline]
+    pub fn posmod(self, modulo: f32) -> Self {
+        Self::new(
+            crate::math::fposmod(self.x, modulo),
+            crate::math::fposmod(self.y, modulo),
+        )
+    }
+
+    /// Positive modulo per component with per-component divisors (Godot
+    /// `Vector2::posmodv`).
+    #[inline]
+    pub fn posmodv(self, modv: Self) -> Self {
+        Self::new(
+            crate::math::fposmod(self.x, modv.x),
+            crate::math::fposmod(self.y, modv.y),
+        )
+    }
+
     /// Returns a copy of this vector rotated by `by` radians (Godot
     /// `Vector2::rotated`).
     #[inline]
@@ -150,6 +200,50 @@ impl Vector2 {
         Self::new(
             crate::math::cubic_interpolate(self.x, to.x, pre_a.x, post_b.x, weight),
             crate::math::cubic_interpolate(self.y, to.y, pre_a.y, post_b.y, weight),
+        )
+    }
+
+    /// Time-parameterized cubic interpolation (Godot
+    /// `Vector2::cubic_interpolate_in_time`, Barry-Goldman).
+    #[inline]
+    #[allow(clippy::too_many_arguments)]
+    pub fn cubic_interpolate_in_time(
+        self,
+        to: Self,
+        pre_a: Self,
+        post_b: Self,
+        weight: f32,
+        b_t: f32,
+        pre_a_t: f32,
+        post_b_t: f32,
+    ) -> Self {
+        Self::new(
+            crate::math::cubic_interpolate_in_time(
+                self.x, to.x, pre_a.x, post_b.x, weight, b_t, pre_a_t, post_b_t,
+            ),
+            crate::math::cubic_interpolate_in_time(
+                self.y, to.y, pre_a.y, post_b.y, weight, b_t, pre_a_t, post_b_t,
+            ),
+        )
+    }
+
+    /// Cubic Bezier interpolation toward `end` with controls `control_1`/
+    /// `control_2` (Godot `Vector2::bezier_interpolate`).
+    #[inline]
+    pub fn bezier_interpolate(self, control_1: Self, control_2: Self, end: Self, t: f32) -> Self {
+        Self::new(
+            crate::math::bezier_interpolate(self.x, control_1.x, control_2.x, end.x, t),
+            crate::math::bezier_interpolate(self.y, control_1.y, control_2.y, end.y, t),
+        )
+    }
+
+    /// Derivative of the cubic Bezier at `t` (Godot
+    /// `Vector2::bezier_derivative`).
+    #[inline]
+    pub fn bezier_derivative(self, control_1: Self, control_2: Self, end: Self, t: f32) -> Self {
+        Self::new(
+            crate::math::bezier_derivative(self.x, control_1.x, control_2.x, end.x, t),
+            crate::math::bezier_derivative(self.y, control_1.y, control_2.y, end.y, t),
         )
     }
 
@@ -236,38 +330,133 @@ impl Vector2 {
         self + diff / dist * delta
     }
 
-    /// Returns this vector rotated by `angle` radians around the origin.
-    #[inline]
-    pub fn rotate(self, angle: f32) -> Self {
-        let (sin, cos) = angle.sin_cos();
-        Self::new(self.x * cos - self.y * sin, self.x * sin + self.y * cos)
-    }
-
     /// Returns a vector perpendicular to this vector: `(y, -x)`.
     #[inline]
     pub fn orthogonal(self) -> Self {
         Self::new(self.y, -self.x)
     }
 
-    /// Returns this vector snapped to a multiple of `step`; returns this
-    /// vector unchanged when `step == 0.0` (matches `Math::snapped`, which
-    /// uses `floor(v / step + 0.5) * step`).
+    /// Returns this vector snapped to a multiple of `step` per component;
+    /// components are unchanged when `step == 0.0` (Godot
+    /// `Vector2::snapped`, `Math::snapped`).
     #[inline]
-    pub fn snapped(self, step: f32) -> Self {
-        fn snap(v: f32, step: f32) -> f32 {
-            if step != 0.0 {
-                (v / step + 0.5).floor() * step
-            } else {
-                v
-            }
-        }
-        Self::new(snap(self.x, step), snap(self.y, step))
+    pub fn snapped(self, step: Self) -> Self {
+        Self::new(
+            crate::math::snapped(self.x, step.x),
+            crate::math::snapped(self.y, step.y),
+        )
     }
 
-    /// Returns `true` when both components are exactly `0.0`.
+    /// Returns this vector snapped to a multiple of the scalar `step`
+    /// (Godot `Vector2::snappedf`).
     #[inline]
-    pub fn is_zero(self) -> bool {
-        self.x == 0.0 && self.y == 0.0
+    pub fn snappedf(self, step: f32) -> Self {
+        Self::new(
+            crate::math::snapped(self.x, step),
+            crate::math::snapped(self.y, step),
+        )
+    }
+
+    /// Reflects this vector about the line spanned by `normal` (Godot
+    /// `Vector2::reflect`: `2 n (v·n) − v` — the negation of the textbook
+    /// plane reflection; `bounce` is the textbook one). A non-normalized
+    /// `normal` returns zero (silent `MATH_CHECKS` early-return).
+    #[inline]
+    pub fn reflect(self, normal: Self) -> Self {
+        if !normal.is_normalized() {
+            return Self::ZERO;
+        }
+        normal * (2.0 * self.dot(normal)) - self
+    }
+
+    /// Returns the component of this vector along the plane with the
+    /// given `normal` (Godot `Vector2::slide`). A non-normalized `normal`
+    /// returns zero (silent `MATH_CHECKS` early-return).
+    #[inline]
+    pub fn slide(self, normal: Self) -> Self {
+        if !normal.is_normalized() {
+            return Self::ZERO;
+        }
+        self - normal * self.dot(normal)
+    }
+
+    /// Returns this vector bounced off a plane with the given `normal`
+    /// (Godot `Vector2::bounce` = `-reflect`, i.e. the textbook plane
+    /// reflection `v − 2 (v·n) n`).
+    #[inline]
+    pub fn bounce(self, normal: Self) -> Self {
+        -self.reflect(normal)
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector2::clamp`).
+    #[inline]
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        Self::new(
+            self.x.clamp(min.x, max.x),
+            self.y.clamp(min.y, max.y),
+        )
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector2::clampf`).
+    #[inline]
+    pub fn clampf(self, min: f32, max: f32) -> Self {
+        Self::new(self.x.clamp(min, max), self.y.clamp(min, max))
+    }
+
+    /// Component-wise minimum against a scalar (Godot `Vector2::minf`).
+    #[inline]
+    pub fn minf(self, scalar: f32) -> Self {
+        Self::new(self.x.min(scalar), self.y.min(scalar))
+    }
+
+    /// Component-wise maximum against a scalar (Godot `Vector2::maxf`).
+    #[inline]
+    pub fn maxf(self, scalar: f32) -> Self {
+        Self::new(self.x.max(scalar), self.y.max(scalar))
+    }
+
+    /// Index of the smallest component (Godot `Vector2::min_axis_index`;
+    /// `Axis` discriminant: `AXIS_X = 0`, `AXIS_Y = 1`).
+    #[inline]
+    pub fn min_axis_index(self) -> usize {
+        if self.x < self.y {
+            0
+        } else {
+            1
+        }
+    }
+
+    /// Index of the largest component (Godot `Vector2::max_axis_index`;
+    /// `Axis` discriminant as [`min_axis_index`](Self::min_axis_index)).
+    #[inline]
+    pub fn max_axis_index(self) -> usize {
+        if self.x < self.y {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Componentwise reciprocal (Godot `Vector2::inverse`).
+    #[inline]
+    pub fn inverse(self) -> Self {
+        Self::new(1.0 / self.x, 1.0 / self.y)
+    }
+
+    /// `true` when the length is approximately `1` (Godot
+    /// `Vector2::is_normalized`; uses `length_squared` like upstream).
+    #[inline]
+    pub fn is_normalized(self) -> bool {
+        crate::math::is_equal_approx_with_tol(self.length_squared(), 1.0, crate::math::UNIT_EPSILON)
+    }
+
+    /// Projects `vec` onto this vector treated as a plane normal with
+    /// offset `d` (Godot `Vector2::plane_project`).
+    #[inline]
+    pub fn plane_project(self, d: f32, vec: Vector2) -> Vector2 {
+        vec - self * (self.dot(vec) - d)
     }
 
     /// Componentwise approximate equality (Godot `Vector2::is_equal_approx`).
@@ -811,7 +1000,7 @@ mod tests {
     fn rotate_and_orthogonal() {
         let v = Vector2::new(1.0, 0.0);
         assert_v2_approx(
-            v.rotate(core::f32::consts::FRAC_PI_2),
+            v.rotated(core::f32::consts::FRAC_PI_2),
             Vector2::new(0.0, 1.0),
         );
         let w = Vector2::new(1.0, 2.0);
@@ -822,21 +1011,91 @@ mod tests {
 
     #[test]
     fn snapped_behavior() {
+        // Regression: upstream snapped() takes a Vector2 step (distinct
+        // per-component steps catch signature drift); snappedf() is the
+        // scalar variant.
         assert_v2_approx(
-            Vector2::new(1.4, -1.6).snapped(1.0),
+            Vector2::new(1.4, -1.6).snapped(Vector2::new(1.0, 0.5)),
+            Vector2::new(1.0, -1.5),
+        );
+        assert_v2_approx(
+            Vector2::new(1.4, -1.6).snappedf(1.0),
             Vector2::new(1.0, -2.0),
         );
-        assert_v2_approx(Vector2::new(0.3, 0.4).snapped(0.0), Vector2::new(0.3, 0.4));
-        assert_v2_approx(Vector2::new(2.0, 3.0).snapped(0.5), Vector2::new(2.0, 3.0));
+        assert_v2_approx(Vector2::new(0.3, 0.4).snappedf(0.0), Vector2::new(0.3, 0.4));
+        assert_v2_approx(Vector2::new(2.0, 3.0).snappedf(0.5), Vector2::new(2.0, 3.0));
     }
 
     #[test]
-    fn indexing_and_zero_check() {
+    fn reflect_slide_bounce_upstream_formula() {
+        // Regression: upstream reflect = 2 n (v·n) − v (negation of the
+        // textbook plane reflection; verified against vector2.h f2547cf).
+        let refl = Vector2::new(1.0, 1.0).reflect(Vector2::new(0.0, 1.0));
+        assert_v2_approx(refl, Vector2::new(-1.0, 1.0));
+        let bounce = Vector2::new(1.0, 1.0).bounce(Vector2::new(0.0, 1.0));
+        assert_v2_approx(bounce, Vector2::new(1.0, -1.0));
+        let slide = Vector2::new(1.0, 1.0).slide(Vector2::new(0.0, 1.0));
+        assert_v2_approx(slide, Vector2::new(1.0, 0.0));
+        // Non-normalized normal -> silent MATH_CHECKS early-return.
+        assert_eq!(
+            Vector2::new(1.0, 1.0).reflect(Vector2::new(0.0, 3.0)),
+            Vector2::ZERO
+        );
+    }
+
+    #[test]
+    fn missing_family_coverage() {
+        // project / direction_to.
+        assert_v2_approx(
+            Vector2::new(3.0, 4.0).project(Vector2::new(1.0, 0.0)),
+            Vector2::new(3.0, 0.0),
+        );
+        assert_v2_approx(
+            Vector2::new(1.0, 1.0).direction_to(Vector2::new(1.0, 3.0)),
+            Vector2::new(0.0, 1.0),
+        );
+        // clamp / minf / maxf.
+        let v = Vector2::new(-5.0, 0.5);
+        assert_v2_approx(v.clampf(0.0, 1.0), Vector2::new(0.0, 0.5));
+        assert_v2_approx(v.minf(0.0), Vector2::new(-5.0, 0.0));
+        assert_v2_approx(v.maxf(0.0), Vector2::new(0.0, 0.5));
+        // posmod.
+        assert_v2_approx(
+            Vector2::new(-1.5, 5.0).posmod(2.0),
+            Vector2::new(0.5, 1.0),
+        );
+        // Axis indices.
+        assert_eq!(Vector2::new(5.0, 9.0).min_axis_index(), 0);
+        assert_eq!(Vector2::new(5.0, 9.0).max_axis_index(), 1);
+        // inverse / is_normalized.
+        assert_v2_approx(Vector2::new(2.0, 4.0).inverse(), Vector2::new(0.5, 0.25));
+        assert!(Vector2::new(1.0, 0.0).is_normalized());
+        assert!(!Vector2::new(2.0, 0.0).is_normalized());
+        // plane_project: project onto the X axis as a normal with d = 0.
+        assert_v2_approx(
+            Vector2::new(1.0, 0.0).plane_project(0.0, Vector2::new(3.0, 4.0)),
+            Vector2::new(3.0, 0.0),
+        );
+        // Bezier endpoints.
+        let s = Vector2::ZERO;
+        let c1 = Vector2::new(1.0, 0.0);
+        let e = Vector2::new(0.0, 1.0);
+        assert_v2_approx(s.bezier_interpolate(c1, c1, e, 0.0), s);
+        assert_v2_approx(s.bezier_interpolate(c1, c1, e, 1.0), e);
+        // normalize / zero in place.
+        let mut n = Vector2::new(0.0, 3.0);
+        n.normalize();
+        assert_v2_approx(n, Vector2::new(0.0, 1.0));
+        let mut z = Vector2::new(1.0, 2.0);
+        z.zero();
+        assert_eq!(z, Vector2::ZERO);
+    }
+
+    #[test]
+    fn indexing_reads_components() {
         let v = Vector2::new(7.0, 9.0);
         assert_eq!(v[0], 7.0);
         assert_eq!(v[1], 9.0);
-        assert!(Vector2::ZERO.is_zero());
-        assert!(!v.is_zero());
     }
 
     #[test]

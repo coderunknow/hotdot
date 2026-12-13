@@ -245,6 +245,28 @@ pub fn pow(x: f32, y: f32) -> f32 {
     x.powf(y)
 }
 
+/// Godot `Math::bezier_interpolate` (cubic Bezier, Wikipedia formula).
+#[inline]
+pub fn bezier_interpolate(start: f32, control_1: f32, control_2: f32, end: f32, t: f32) -> f32 {
+    let omt = 1.0 - t;
+    let omt2 = omt * omt;
+    let omt3 = omt2 * omt;
+    let t2 = t * t;
+    let t3 = t2 * t;
+    start * omt3 + control_1 * omt2 * t * 3.0 + control_2 * omt * t2 * 3.0 + end * t3
+}
+
+/// Godot `Math::bezier_derivative` (derivative of the cubic Bezier).
+#[inline]
+pub fn bezier_derivative(start: f32, control_1: f32, control_2: f32, end: f32, t: f32) -> f32 {
+    let omt = 1.0 - t;
+    let omt2 = omt * omt;
+    let t2 = t * t;
+    (control_1 - start) * 3.0 * omt2
+        + (control_2 - control_1) * 6.0 * omt * t
+        + (end - control_2) * 3.0 * t2
+}
+
 /// Godot `Math::asin` — always clamps to `[-π/2, π/2]`.
 #[inline]
 pub fn asin(x: f32) -> f32 {
@@ -372,6 +394,11 @@ mod tests {
         assert_eq!(wrapi(5, 3, 3), 3);
         assert_eq!(posmod_i64(-3, 7), 4);
         assert!((fposmod(-1.5, 4.0) - 2.5).abs() <= EPS);
+        // Bezier endpoints and derivative (Wikipedia cubic formula).
+        assert!((bezier_interpolate(0.0, 1.0, 2.0, 3.0, 0.0) - 0.0).abs() <= EPS);
+        assert!((bezier_interpolate(0.0, 1.0, 2.0, 3.0, 1.0) - 3.0).abs() <= EPS);
+        assert!((bezier_derivative(0.0, 1.0, 2.0, 3.0, 0.0) - 3.0).abs() <= EPS);
+        assert!((bezier_interpolate(0.0, 0.0, 1.0, 1.0, 0.5) - 0.5).abs() <= EPS);
     }
 
     #[test]
