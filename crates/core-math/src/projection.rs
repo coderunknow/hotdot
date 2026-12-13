@@ -1159,8 +1159,7 @@ impl Projection {
         let bottom = Plane::from_points(origin, bottom_left, bottom_right);
 
         // 10. near-plane min/max corners.
-        let Some(mut min_vec) =
-            near_plane.intersect_3(bottom, planes[0][Planes::Left as usize])
+        let Some(mut min_vec) = near_plane.intersect_3(bottom, planes[0][Planes::Left as usize])
         else {
             return proj;
         };
@@ -1171,8 +1170,7 @@ impl Projection {
         if other.x < min_vec.x {
             min_vec = other;
         }
-        let Some(mut max_vec) =
-            near_plane.intersect_3(top, planes[0][Planes::Right as usize])
+        let Some(mut max_vec) = near_plane.intersect_3(top, planes[0][Planes::Right as usize])
         else {
             return proj;
         };
@@ -1329,13 +1327,20 @@ mod tests {
         // z_far divides by (c23 - c22) ≈ 2.5e-4 — f32 cancellation makes
         // the exact result input-sensitive; C++ real_t=f32 agrees to ~1e-3
         // relative, so use a loose absolute bound here.
-        assert!((p.get_z_far() - 400.0).abs() <= 0.5, "zfar {}", p.get_z_far());
+        assert!(
+            (p.get_z_far() - 400.0).abs() <= 0.5,
+            "zfar {}",
+            p.get_z_far()
+        );
         assert_approx(p.get_aspect(), 1.5);
         // get_fov returns the HORIZONTAL fov for a vertical-fov input.
         let expected_fovx =
             math::rad_to_deg(2.0 * (math::deg_to_rad(75.0 / 2.0).tan() * 1.5).atan());
         let fov = p.get_fov();
-        assert!((fov - expected_fovx).abs() < 0.01, "fov {fov} vs {expected_fovx}");
+        assert!(
+            (fov - expected_fovx).abs() < 0.01,
+            "fov {fov} vs {expected_fovx}"
+        );
         // z maps near -> -1, far -> +1 (GL-style; Vulkan remap is a
         // separate set_depth_correction matrix).
         let near_pt = p.xform_v3(Vector3::new(0.0, 0.0, -0.05));
@@ -1379,10 +1384,9 @@ mod tests {
         let p = perspective();
         let inv = p.inverse();
         let prod = p * inv;
-        for i in 0..4 {
-            for j in 0..4 {
-                let expected = if i == j { 1.0 } else { 0.0 };
-                assert_approx(prod.columns[i][j], expected);
+        for (col, exp) in prod.columns.iter().zip(Projection::IDENTITY.columns.iter()) {
+            for (a, b) in [(col.x, exp.x), (col.y, exp.y), (col.z, exp.z), (col.w, exp.w)] {
+                assert_approx(a, b);
             }
         }
         // xform/xform_inv agree on homogeneous vectors.
@@ -1440,10 +1444,8 @@ mod tests {
 
     #[test]
     fn fit_aabb_and_transform_conversion() {
-        let aabb = crate::aabb::AABB::new(
-            Vector3::new(-2.0, -1.0, -4.0),
-            Vector3::new(4.0, 2.0, 8.0),
-        );
+        let aabb =
+            crate::aabb::AABB::new(Vector3::new(-2.0, -1.0, -4.0), Vector3::new(4.0, 2.0, 8.0));
         let p = Projection::create_fit_aabb(aabb);
         // Center maps to origin; corners map to the unit cube.
         let c = p.xform_v3(Vector3::new(0.0, 0.0, 0.0));
@@ -1468,7 +1470,11 @@ mod tests {
         let p = perspective();
         let adj = p.perspective_znear_adjusted(0.5);
         assert_approx(adj.get_z_near(), 0.5);
-        assert!((adj.get_z_far() - 400.0).abs() <= 0.5, "zfar {}", adj.get_z_far());
+        assert!(
+            (adj.get_z_far() - 400.0).abs() <= 0.5,
+            "zfar {}",
+            adj.get_z_far()
+        );
 
         let mut lb = Projection::IDENTITY;
         lb.set_light_bias();

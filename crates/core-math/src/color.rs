@@ -947,7 +947,8 @@ mod tests {
         let hi = Color::rgb(0.1, 0.2, 0.4);
         assert!(lo < hi);
         assert!(hi > lo);
-        assert!(!(lo < lo));
+        // Not-less-than-itself without a negated cmp on partial ord.
+        assert!(lo >= lo);
     }
 
     #[test]
