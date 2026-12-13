@@ -15,25 +15,15 @@ fn bench_vector2(c: &mut Criterion) {
     let a = Vector2::new(1.5, -2.5);
     let b = Vector2::new(-0.75, 3.25);
 
-    g.bench_function("add", |ben| {
-        ben.iter(|| black_box(a) + black_box(b))
-    });
-    g.bench_function("sub", |ben| {
-        ben.iter(|| black_box(a) - black_box(b))
-    });
+    g.bench_function("add", |ben| ben.iter(|| black_box(a) + black_box(b)));
+    g.bench_function("sub", |ben| ben.iter(|| black_box(a) - black_box(b)));
     g.bench_function("mul_scalar", |ben| {
         ben.iter(|| black_box(a) * black_box(0.5))
     });
-    g.bench_function("dot", |ben| {
-        ben.iter(|| black_box(a).dot(black_box(b)))
-    });
-    g.bench_function("cross", |ben| {
-        ben.iter(|| black_box(a).cross(black_box(b)))
-    });
+    g.bench_function("dot", |ben| ben.iter(|| black_box(a).dot(black_box(b))));
+    g.bench_function("cross", |ben| ben.iter(|| black_box(a).cross(black_box(b))));
     g.bench_function("length", |ben| ben.iter(|| black_box(a).length()));
-    g.bench_function("normalized", |ben| {
-        ben.iter(|| black_box(a).normalized())
-    });
+    g.bench_function("normalized", |ben| ben.iter(|| black_box(a).normalized()));
     g.bench_function("lerp", |ben| {
         ben.iter(|| black_box(a).lerp(black_box(b), 0.375))
     });
