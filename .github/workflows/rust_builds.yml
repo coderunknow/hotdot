@@ -154,12 +154,22 @@ jobs:
             echo "::error::$ann"
             exit "$status"
           fi
-          awk '/^[^ \t]/ && NF { name=$0 } /(time|change):/ { gsub(/^[ \t]+/, ""); print name " :: " $0 }' /tmp/bench.out \
-            | head -80 | sed -e 's/^/[bench] /' | while IFS= read -r line; do
-              echo "::notice::$line"
-            done
+          # GitHub caps annotations at 10 per level per step — batch each
+          # category into ONE annotation (lines joined with %0A) so no bench
+          # line is ever silently dropped.
+          batch() { # $1=file $2=level -> one annotation or nothing
+            [ -s "$1" ] || return 0
+            ann=$(sed -e 's/%/%25/g' -e 's/\r$//' -e '$!s/$/%0A/' "$1" | tr -d '\n')
+            echo "::$2::$ann"
+          }
+          awk '/^[^ \t]/ && NF { name=$0 } /time:/ { line=$0; gsub(/^[ \t]+/, "", line); print name " :: " line }' /tmp/bench.out \
+            | head -200 | sed -e 's/^/[bench] /' > /tmp/bench-times.txt
+          batch /tmp/bench-times.txt notice
+          awk '/^[^ \t]/ && NF { name=$0 } /change:/ { line=$0; gsub(/^[ \t]+/, "", line); print name " :: " line }' /tmp/bench.out \
+            | head -200 | sed -e 's/^/[bench] /' > /tmp/bench-changes.txt
+          batch /tmp/bench-changes.txt notice
           # ADR-007 criterion band (+/-10%): surface beyond-band changes as
-          # warnings (never fail the job, never drop the negative signal).
+          # one warning batch (never fail the job, never drop the signal).
           awk '
             /^[^ \t]/ && NF { name=$0 }
             /change:.*\[/ {
@@ -171,12 +181,13 @@ jobs:
                 point = (n >= 3) ? pct[2] : pct[1]
                 gsub(/[%+]/, "", point)
                 if (point + 0 > 10)
-                  printf "::warning::%s change +%s%% exceeds ADR-007 +10%% regression band\n", name, point
+                  printf "%s change +%s%% exceeds ADR-007 +10%% regression band\n", name, point
                 else if (point + 0 < -10)
-                  printf "::notice::%s change %s%% beyond ADR-007 -10%% band (improvement)\n", name, point
+                  printf "%s change %s%% beyond ADR-007 -10%% band (improvement)\n", name, point
               }
             }
-          ' /tmp/bench.out
+          ' /tmp/bench.out > /tmp/bench-band.txt
+          batch /tmp/bench-band.txt warning
       - name: Compile benches (master push — run happens in rust-bench-run)
         if: github.event_name != 'pull_request'
         run: cargo bench --workspace --no-run
@@ -209,7 +220,12 @@ jobs:
             echo "::error::$ann"
             exit "$status"
           fi
+          # Batched: GitHub caps annotations at 10 per level per step.
+          batch() {
+            [ -s "$1" ] || return 0
+            ann=$(sed -e 's/%/%25/g' -e 's/\r$//' -e '$!s/$/%0A/' "$1" | tr -d '\n')
+            echo "::notice::$ann"
+          }
           awk '/^[^ \t]/ && NF { name=$0 } /(time|change):/ { gsub(/^[ \t]+/, ""); print name " :: " $0 }' /tmp/bench.out \
-            | head -80 | sed -e 's/^/[bench] /' | while IFS= read -r line; do
-              echo "::notice::$line"
-            done
+            | head -200 | sed -e 's/^/[bench] /' > /tmp/bench-ann.txt
+          batch /tmp/bench-ann.txt
