@@ -141,6 +141,23 @@
 - **Consequences:** port follows upstream bugfixes only when they change
   goldens; no silent format drift.
 
+## ADR-010 — f32 cancellation tolerance policy in parity tests (decided)
+
+- **Status:** `decided` (2026-12-13, by root-cause evidence from D3 CI).
+- **Context:** upstream `real_t` = f32, so C++ and the port compute identical
+  values even when those values are imprecise: `Projection::get_z_far`
+  divides by `c23 - c22` ≈ 2.5e-4 (catastrophic cancellation → 400.07898
+  for 75°/1.5/0.05/400), and `get_projection_plane(Far)` normalizes by the
+  same tiny `z_raw`, amplifying the error to ~0.2 at z_far=400. Asserting
+  these with a generic 1e-4 EPS fails although the port is bit-faithful.
+- **Decision:** tests assert **semantics + documented absolute bounds** for
+  cancellation-prone outputs (z_far ±0.5, far-plane has_point 0.5), EPS
+  elsewhere; expected values that are f32-accumulation-sensitive use
+  formula-derived expectations with explicit tolerance (fov ±0.05).
+  Never loosen a tolerance without recording the amplification mechanism.
+- **Consequences:** parity failures beyond the documented bounds remain
+  loud; no false-green from over-tight EPS on ill-conditioned formulas.
+
 ---
 
 **Decision log:** `09-next-actions.md` step 4 tracks the ADR-001 request;
