@@ -550,9 +550,16 @@ mod tests {
         let p = v();
         // (a * b) * p == a * (b * p)
         assert_v3_approx((a * b).xform(p), a.xform(b.xform(p)));
-        // inverse_xform composes the other way.
+        // inverse_xform follows the upstream transpose formula exactly
+        // (transform_3d.h:116-120): basis = a^T * b, origin = a * (b.origin
+        // - a.origin). It is NOT the affine-inverse composition — pin it
+        // against an independent re-derivation.
         let inv = a.inverse_xform(b);
-        assert_v3_approx(inv.xform(p), a.affine_inverse().xform(b.xform(p)));
+        let manual = Transform3D::new(
+            a.basis.transposed() * b.basis,
+            a.basis.xform(b.origin - a.origin),
+        );
+        assert_v3_approx(inv.xform(p), manual.xform(p));
     }
 
     #[test]
@@ -581,9 +588,11 @@ mod tests {
                 }
             }
         }
-        // Round trip through the inverse box (rotation-only basis).
+        // xform_inv_aabb inverse-maps the world box back to the local
+        // frame (rotation-only basis => exact), so `back` must contain the
+        // ORIGINAL center.
         let back = t.xform_inv_aabb(out);
-        let center = t.xform(aabb.get_center());
+        let center = aabb.get_center();
         assert!(back.has_point(center), "center {center:?} in {back:?}");
     }
 
