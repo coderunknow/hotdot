@@ -31,8 +31,8 @@ mod vector4;
 pub use aabb::AABB;
 pub use math::{
     angle_difference, cubic_interpolate, deg_to_rad, fposmod, inverse_lerp, is_equal_approx,
-    is_equal_approx_with_tol, is_finite, is_same, is_zero_approx, lerp, lerp_angle,
-    posmod_i64, rad_to_deg, remap, smoothstep, snapped, wrapf, wrapi, CMP_EPSILON,
+    is_equal_approx_with_tol, is_finite, is_same, is_zero_approx, lerp, lerp_angle, posmod_i64,
+    rad_to_deg, remap, smoothstep, snapped, wrapf, wrapi, CMP_EPSILON,
 };
 pub use plane::Plane;
 pub use rect::{Rect2, Rect2i};

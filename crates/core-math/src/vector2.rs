@@ -111,12 +111,6 @@ impl Vector2 {
         (to.y - self.y).atan2(to.x - self.x)
     }
 
-    /// Returns the angle of this vector in radians (Godot `Vector2::angle`).
-    #[inline]
-    pub fn angle(self) -> f32 {
-        self.y.atan2(self.x)
-    }
-
     /// Returns a copy of this vector rotated by `by` radians (Godot
     /// `Vector2::rotated`).
     #[inline]

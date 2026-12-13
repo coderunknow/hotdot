@@ -24,15 +24,27 @@ pub struct Transform2D {
 impl Transform2D {
     /// The identity transform.
     pub const IDENTITY: Self = Self {
-        columns: [Vector2::new(1.0, 0.0), Vector2::new(0.0, 1.0), Vector2::ZERO],
+        columns: [
+            Vector2::new(1.0, 0.0),
+            Vector2::new(0.0, 1.0),
+            Vector2::ZERO,
+        ],
     };
     /// Mirror transform across the Y axis (Godot `Transform2D::FLIP_X`).
     pub const FLIP_X: Self = Self {
-        columns: [Vector2::new(-1.0, 0.0), Vector2::new(0.0, 1.0), Vector2::ZERO],
+        columns: [
+            Vector2::new(-1.0, 0.0),
+            Vector2::new(0.0, 1.0),
+            Vector2::ZERO,
+        ],
     };
     /// Mirror transform across the X axis (Godot `Transform2D::FLIP_Y`).
     pub const FLIP_Y: Self = Self {
-        columns: [Vector2::new(1.0, 0.0), Vector2::new(0.0, -1.0), Vector2::ZERO],
+        columns: [
+            Vector2::new(1.0, 0.0),
+            Vector2::new(0.0, -1.0),
+            Vector2::ZERO,
+        ],
     };
 
     /// Identity transform (Godot `Transform2D()`).
@@ -46,7 +58,11 @@ impl Transform2D {
     #[inline]
     pub const fn from_elements(xx: f32, xy: f32, yx: f32, yy: f32, ox: f32, oy: f32) -> Self {
         Self {
-            columns: [Vector2::new(xx, xy), Vector2::new(yx, yy), Vector2::new(ox, oy)],
+            columns: [
+                Vector2::new(xx, xy),
+                Vector2::new(yx, yy),
+                Vector2::new(ox, oy),
+            ],
         }
     }
 
@@ -66,11 +82,7 @@ impl Transform2D {
         let cr = rotation.cos();
         let sr = rotation.sin();
         Self {
-            columns: [
-                Vector2::new(cr, sr),
-                Vector2::new(-sr, cr),
-                Vector2::ZERO,
-            ],
+            columns: [Vector2::new(cr, sr), Vector2::new(-sr, cr), Vector2::ZERO],
         }
     }
 
@@ -187,7 +199,9 @@ impl Transform2D {
     pub fn get_skew(self) -> f32 {
         let det = self.determinant();
         let sign = signf(det);
-        let cos_skew = self.columns[0].normalized().dot(self.columns[1].normalized() * sign);
+        let cos_skew = self.columns[0]
+            .normalized()
+            .dot(self.columns[1].normalized() * sign);
         cos_skew.acos() - core::f32::consts::PI * 0.5
     }
 
@@ -395,9 +409,7 @@ impl Transform2D {
     /// Returns `true` when all elements are finite (Godot `is_finite`).
     #[inline]
     pub fn is_finite(self) -> bool {
-        self.columns[0].is_finite()
-            && self.columns[1].is_finite()
-            && self.columns[2].is_finite()
+        self.columns[0].is_finite() && self.columns[1].is_finite() && self.columns[2].is_finite()
     }
 
     /// Returns a transform that rotates this transform to look at
@@ -827,10 +839,12 @@ mod tests {
             tl.get_origin(),
             t.get_origin() + t.basis_xform(Vector2::new(1.0, 0.0)),
         );
-        // rotated = left multiplication; rotated_local = right.
+        // rotated() equals left multiplication by the rotation;
+        // rotated_local() equals right multiplication.
         let r = deg_to_rad(15.0);
-        // rotated() equals left multiplication by the rotation.
-        assert!(t.rotated(r).is_equal_approx(Transform2D::from_rotation(r) * t));
+        let lhs = t.rotated(r);
+        let rhs = Transform2D::from_rotation(r) * t;
+        assert!(lhs.is_equal_approx(rhs));
         assert_v2_approx(
             t.rotated_local(r).xform(p),
             t.xform(Transform2D::from_rotation(r).xform(p)),
