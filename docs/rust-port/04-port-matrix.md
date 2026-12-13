@@ -1,0 +1,66 @@
+# 04 — Subsystem Port Matrix
+
+> **Status legend:** `not-started` → `in-progress` → `validated` (Rust passes
+> parity tests vs C++ baseline) → `cutover` (Rust default in CI) → `retired`
+> (C++ removed). Updated every PR. Current status: **all `not-started`** (plan
+> phase; no product code per task rules until ADR-001 decided).
+>
+> LOC = measured C++ lines (`00-audit.md` §3). Effort/Phase from `03-roadmap.md`.
+
+| # | Subsystem | Source | LOC (est.) | Target crate(s) | Phase/Milestone | Status | Parity tests | Key risks / notes |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Variant (38 types, ops, parser) | `core/variant/` | ~45k | `core-variant` | 2.1–2.2 | not-started | golden ops/serialize vs C++ | 24/40B layout; text fmt exactness |
+| 2 | Object/ClassDB/RefCounted/Callable/Signal | `core/object/` | ~40k | `core-object` | 2.3–2.4 | not-started | `tests/test_object*` + API JSON diff | proc-macro binding coverage; 833 classes |
+| 3 | Math (vectors, transforms, geometry, AStar, BVH) | `core/math/` | ~35k | `core-math` | 1.1–1.2 | not-started | differential vs `test_math*` | float determinism (ULP policy) |
+| 4 | Strings/StringName/NodePath | `core/string/` | ~20k | `core-string` | 1.3 | not-started | `test_string*` goldens | interning semantics |
+| 5 | Containers (Vector/Array/Dictionary/HashMap/List/CowData) | `core/templates/` | ~25k | `core-templates` | 1.4 | not-started | semantic tests | Dictionary iteration order **[UNKNOWN]** |
+| 6 | OS primitives (Thread/Mutex/Time/Memory) | `core/os/` | ~15k | `core-os` | 3.1 | not-started | `tests/core/threads*` | unsafe audit |
+| 7 | IO: File/Dir/JSON/XML/Marshalls/Compression/PCK/ZIP | `core/io/` | ~35k | `core-io` | 3.2, 3.4 | not-started | byte goldens | format byte-compat |
+| 8 | Resource system + text/binary formats + UID | `core/io/resource*`, `scene/resources/` | ~30k | `core-resource` | 3.3–3.4 | not-started | round-trip C++↔Rust | `.res/.scn` 2,472-line format |
+| 9 | Image + codecs | `core/io/image*`, modules (png/webp/…) | ~25k | `core-image` + codec crates | 3.5 | not-started | pixel-identical corpus | EXR/ASTC edge cases **[UNKNOWN]** |
+| 10 | HTTP/TCP/UDP/TLS + crypto | `core/io/http*`, `core/crypto/` | ~15k | `core-net`, `core-crypto` | 3.6 | not-started | `tests/core/crypto*` | rustls-class dep justification |
+| 11 | ProjectSettings/Engine/ConfigFile | `core/config/` | ~8k | `core-config` | 2.5 | not-started | settings round-trip | — |
+| 12 | Input/InputMap/events | `core/input/` | ~12k | `core-input` | 4.2 | not-started | event goldens | — |
+| 13 | Debugger/profiler core | `core/debugger/`, `core/profiling/` | ~10k | `core-debugger` | 9.6 | not-started | protocol parity **[UNKNOWN]** | remote debug protocol audit |
+| 14 | GDExtension host | `core/extension/` (8,172 LOC) | ~8k | `gdext-host` | 11.1 | not-started | `extension_api_validation` chains + godot-cpp CI | ABI JSON 9,327 lines, 1,125 fns |
+| 15 | Scene: Node/SceneTree/MainLoop | `scene/main/` | ~40k | `scene-core` | 6.1–6.2 | not-started | lifecycle scenario diffs | process/physics/notification order |
+| 16 | Viewport/Window/camera | `scene/main/viewport.cpp` (5,952), `window.cpp` (4,463) | ~15k | `scene-core` | 6.3 | not-started | input-flow goldens | — |
+| 17 | 2D nodes + PackedScene | `scene/2d/`, `scene/resources/packed_scene*` | ~60k | `scene-2d` | 6.4 | not-started | scene instantiate identical | local-to-scene remap semantics |
+| 18 | GUI controls | `scene/gui/` | ~90k | `scene-gui` | 9.1 | not-started | widget goldens | Theme/focus/scale |
+| 19 | 3D nodes | `scene/3d/` | ~90k | `scene-3d` | 8.3 | not-started | 3D demo parity | skeleton/IK complexity |
+| 20 | Animation | `scene/animation/` | ~40k | `scene-animation` | 6.5 | not-started | playback goldens | blend tree determinism |
+| 21 | Resources: mesh/material/shader/texture/font/curve/env | `scene/resources/` | ~70k | `core-resource` ext | 5–8 | not-started | format round-trips | shader resource linkage |
+| 22 | RenderingServer + RenderingDevice | `servers/rendering/` (RenderingServer 8,040; RenderingDevice 20,872) | ~80k | `render-server` | 4.1, 5.2 | not-started | device-level validation | command queue threading |
+| 23 | RendererRD (Forward+/Mobile/canvas) | `servers/rendering/renderer_rd/` | ~60k | `render-rd` | 5.3–5.5 | not-started | image-diff goldens | GPU vendor variance |
+| 24 | Shader language + SPIR-V/HLSL/Metal paths | `servers/rendering/shader_*`, `glsl_builders.py` | ~25k | `shader-compiler` | 5.1 | not-started | compile differential vs glslang | glslang divergence **[UNKNOWN]** |
+| 25 | Vulkan driver | `drivers/vulkan/` | ~20k | `gfx-vulkan` (ash-class) | 5.2 | not-started | validation-layer clean | mature-crate requirement |
+| 26 | GLES3/ANGLE driver | `drivers/gles3/` (578-line builder + rasterizers) | ~30k | `gfx-gles3` | 5.6 | not-started | demo parity or ADR scope | may be scoped down (ADR-002) |
+| 27 | Metal driver | `drivers/metal/` | ~15k | `gfx-metal` (objc2-class) | 5.7 | not-started | CI screenshots | — |
+| 28 | D3D12 driver | `drivers/d3d12/` | ~25k | `gfx-d3d12` (windows-rs) | 5.7 | not-started | CI screenshots | — |
+| 29 | PhysicsServer2D + godot_physics_2d | `servers/physics_2d/`, `modules/godot_physics_2d/` | ~40k | `physics-2d` | 8.1 | not-started | replay vs C++ | determinism; ADR-004 (vs rapier) |
+| 30 | PhysicsServer3D + godot_physics_3d | `servers/physics_3d/`, `modules/godot_physics_3d/` | ~45k | `physics-3d` | 8.2 | not-started | replay vs C++ | ADR-004 |
+| 31 | Jolt module (optional backend) | `modules/jolt_physics/` (925K dir) | — | `physics-jolt` (bindgen-free Rust binding?) | deferred | not-started | — | Jolt is C++ — pure-Rust dep problem; **[UNKNOWN]** feasibility → likely `not-in-scope` unless ADR |
+| 32 | Navigation2D/3D + Recast | `servers/navigation*`, `modules/navigation*` | ~35k | `navigation` | 8.4 | not-started | path goldens | Recast C++ → port or crate |
+| 33 | AudioServer + effects + resampler | `servers/audio/` | ~25k | `audio-server` | 4.3 | not-started | resampler differential | — |
+| 34 | Audio drivers (ALSA/Pulse/CoreAudio/WASAPI/XAudio2/Web) | `drivers/alsa/ pulseaudio/ coreaudio/ wasapi/ xaudio2/ web/` | ~20k | `audio-driver-*` | 8.6 | not-started | CI smoke | per-platform crates |
+| 35 | TextServer fb (fallback) | `modules/text_server_fb/` | ~15k | `text-fb` | 4.4 | not-started | layout goldens | — |
+| 36 | TextServer adv (HarfBuzz/ICU) | `modules/text_server_adv/` | ~20k | `text-adv` (hb/ICU crates) | 8.5 | not-started | complex-script goldens | ICU crate maturity |
+| 37 | DisplayServer (headless first) | `servers/display/`, `platform/*/display_server*` | ~40k | `display-*` per platform | 4.2, 10.x | not-started | mock tests | X11/Wayland/Win32/Cocoa/JNI/Emscripten |
+| 38 | XR server | `servers/xr/` | ~10k | `xr-server` | deferred | not-started | — | OpenXR module C++ (**[UNKNOWN]** scope) |
+| 39 | GDScript (tokenizer/parser/analyzer/compiler/VM/LSP) | `modules/gdscript/` (41,750 LOC) | ~42k | `gdscript` | 7.1–7.6 | not-started | 704 `.gd` / 511 `.out` goldens | bytecode policy ADR-003 |
+| 40 | Editor core (EditorNode, docks, inspector) | `editor/` (314 .cpp, editor_node 9,983) | ~120k | `editor-core` | 9.3 | not-started | headless workflow scripts | largest single surface |
+| 41 | Editor importers | `editor/import/` | ~25k | `editor-import` | 9.4 | not-started | artifact byte-compare | — |
+| 42 | Editor exporters + templates | `editor/export/`, `platform/*/export/` | ~30k | `editor-export` | 9.5, 10.7 | not-started | exported project runs | — |
+| 43 | Editor debugger/plugins/assetlib/VCS | `editor/plugins/`, `editor/debugger/` | ~40k | `editor-plugins` | 9.6–9.7 | not-started | plugin API parity | remote protocol **[UNKNOWN]** |
+| 44 | Project manager | `editor/` project_manager* | ~8k | `editor-pm` | 9.3 | not-started | workflow parity | — |
+| 45 | Main bootstrap | `main/main.cpp` (5,458) | ~7k | `engine-main` | 6.2 | not-started | startup/CLI parity | init order critical |
+| 46 | Modules: gltf/fbx import | `modules/gltf/`, `modules/fbx/` | ~30k | `import-3d` | 9.4 | not-started | import goldens | FBX SDK-free but complex |
+| 47 | Modules: multiplayer/webrtc/websocket/enet | `modules/multiplayer*`, `webrtc`, `websocket`, `enet` | ~30k | `net-*` | post-9 | not-started | protocol tests | ENet crate exists; WebRTC Rust mature? **[UNKNOWN]** |
+| 48 | Modules: visual_shader, noise, csg, gridmap, tilemap, lightmapper | `modules/*` | ~60k | various | post-8 | not-started | feature tests | — |
+| 49 | C# / mono | `modules/mono/` (4.1 MB) | — | out-of-scope initially | deferred | not-started | — | ADR-005: C# support strategy (**[UNKNOWN]**: .NET hosting in Rust) |
+| 50 | Tests harness (doctest → Rust) | `tests/` (76,802 LOC) | — | `engine-tests` | 0.3+ | not-started | port incrementally per phase | parity = same assertions |
+| 51 | Build system (SCons → Cargo) | `SConstruct`+builders (4,789 py LOC) | — | Cargo workspace + `build.rs` | 0.3, ongoing | not-started | CI dual-build | retire SCons at 11.4 |
+| 52 | Codegen (GLSL/SCU/interface headers) | `glsl_builders.py`, `scu_builders.py`, `make_interface_header.py` | ~1.6k py | `build.rs`/proc-macros | with 5.1, 0.3 | not-started | generated-output diffs | — |
+
+**Totals:** 52 rows; 0 validated; 0 in-progress. Update this table in every
+milestone PR (status, parity tests executed, actual vs estimated effort).

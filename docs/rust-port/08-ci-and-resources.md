@@ -1,0 +1,64 @@
+# 08 — CI & Sandbox Resource Limits
+
+## 1. Current CI (FACT — `.github/workflows/`)
+
+- 8 build workflows + `runner.yml` aggregator + `static_checks.yml`
+  (prek formatting, clangd-tidy, gitignore checks, doc checks).
+- Linux matrix: editor+mono, editor doubles+ASan/UBSan (mold), editor
+  clang ASan/UBSan (lld), editor TSan, template mono release/debug, minimal
+  template. Timeout **120 min/job**; runner disk ~14 GB noted in workflow.
+- macOS: x86_64 + arm64 (Vulkan SDK, ANGLE, AccessKit). Windows: MSVC + clang-cl
+  + MinGW (D3D12 SDK, ANGLE). Android: arm32/arm64, Java 17, NDK, Swappy,
+  Perfetto. iOS/visionOS: arm64, Xcode. Web: Emscripten threads/no-threads.
+- godot-cpp compat validated on one Linux editor build (`GODOT_CPP_BRANCH=4.5`).
+
+## 2. Rust CI additions (Phase 0.3 — to be added to `static_checks.yml` or new `rust_builds.yml`)
+
+| Job | Runner | Command | Purpose |
+|---|---|---|---|
+| rust-fmt-clippy | ubuntu-24.04 | `cargo fmt --check`, `cargo clippy -D warnings` | style/lint |
+| rust-test | ubuntu + macos + windows | `cargo test --workspace` | unit/golden |
+| rust-parity | ubuntu | run C++ baseline binary + Rust binary on fixture set, diff outputs | differential gate (from Phase 2) |
+| rust-bench | ubuntu (fixed perf) | `cargo bench` vs recorded baseline | variance report |
+| rust-unsafe-audit | ubuntu | `cargo-geiger`, `cargo-deny` | unsafe/license gates |
+| no-cpp-ffi-grep | ubuntu | assert no `godot` C++ includes/links outside `crates/bridge/` | non-negotiable enforcement |
+| dual-build | ubuntu | SCons C++ build stays green alongside Rust | baseline kept buildable |
+
+- **[FACT]** Cross-platform: rust-test and dual-build run on all 3 desktop OSes;
+  android/ios/web jobs added when their platform crates land (Phase 10).
+- **[FACT]** CI budget: GitHub free-tier minutes are a real constraint
+  **[UNKNOWN: account specifics]** — mitigate with path-filtered workflows,
+  minimal configs first, and caching (`~/.cargo`, scons cache).
+
+## 3. Sandbox limits (FACT — measured)
+
+| Resource | Value | Consequence |
+|---|---|---|
+| CPUs | 2 | builds serialized/slow |
+| RAM | 3.8 GiB, no swap | full editor link (multi-GB) may OOM |
+| Disk | 19 GiB free | one build tree max; no multi-config caching |
+| `pkg-config` + X11/GL/Vulkan/ALSA headers | absent | **C++ build impossible in sandbox** |
+| Rust toolchain | absent; crates.io/rustup blocked | **Rust build impossible in sandbox** (unless toolchain provided via allowed host) |
+| Allowed hosts | github.com, codeload, api.github.com, registry.npmjs.org, pypi.org, files.pythonhosted.org | rustup/crates downloads blocked; pip/npm/github OK |
+| apt | permission denied | cannot install system packages |
+
+- **[FACT]** Consequence (ADR-008): sandbox = authorship + static analysis +
+  docs; CI = build/test/bench authority. Any local "experiment" must fit allowed
+  hosts (e.g., pip packages, GitHub releases) and be recorded in
+  `evidence/sandbox-experiments.md`.
+
+## 4. Resource-driven schedule limits (ESTIMATE)
+
+- PR-sized milestones assume CI runners (4–8 cores, 16 GB); sandbox-only work
+  is docs/analysis. Heavy milestones (5.x rendering, 9.x editor) need GPU
+  runners for image diffs — **[UNKNOWN]** availability → fallback: CPU
+  rasterization comparisons + headless software path, or self-hosted runner
+  (decision if needed).
+- CI minute burn: run parity/bench jobs on label or nightly; fmt/clippy on push.
+
+## 5. Exit criteria for CI phase (0.2/0.3)
+
+- [ ] Baseline numbers recorded in `01-baseline.md` §4 from a real CI run.
+- [ ] Rust workspace jobs green on 3 desktop OSes.
+- [ ] Dual-build job green (SCons untouched + Cargo additive).
+- [ ] Path-filtered triggers verified (docs-only changes skip heavy jobs).
