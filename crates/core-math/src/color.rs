@@ -281,7 +281,10 @@ impl Color {
     /// (Godot `clamp()` with default arguments).
     #[inline]
     pub fn clamp(self) -> Self {
-        self.clamp_between(Color::new(0.0, 0.0, 0.0, 0.0), Color::new(1.0, 1.0, 1.0, 1.0))
+        self.clamp_between(
+            Color::new(0.0, 0.0, 0.0, 0.0),
+            Color::new(1.0, 1.0, 1.0, 1.0),
+        )
     }
 
     /// Clamps every channel into `[min, max]` (Godot `clamp(min, max)`).
@@ -703,12 +706,7 @@ impl core::ops::Mul<f32> for Color {
 
     #[inline]
     fn mul(self, rhs: f32) -> Color {
-        Color::new(
-            self.r * rhs,
-            self.g * rhs,
-            self.b * rhs,
-            self.a * rhs,
-        )
+        Color::new(self.r * rhs, self.g * rhs, self.b * rhs, self.a * rhs)
     }
 }
 
@@ -772,12 +770,7 @@ impl core::ops::Neg for Color {
 
     #[inline]
     fn neg(self) -> Color {
-        Color::new(
-            1.0 - self.r,
-            1.0 - self.g,
-            1.0 - self.b,
-            1.0 - self.a,
-        )
+        Color::new(1.0 - self.r, 1.0 - self.g, 1.0 - self.b, 1.0 - self.a)
     }
 }
 
@@ -875,8 +868,12 @@ mod tests {
         assert_approx(c.get_ok_hsl_h(), 0.25);
         assert_approx(c.get_ok_hsl_s(), 0.6);
         assert_approx(c.get_ok_hsl_l(), 0.55);
+        // OK-HSV v is a different space than HSV v — only channel range
+        // is guaranteed after the sRGB transfer + clamp.
         let v = Color::from_ok_hsv(0.7, 0.5, 0.8, 1.0);
-        assert_approx(v.get_v(), 0.8);
+        for c in [v.r, v.g, v.b] {
+            assert!((0.0..=1.0).contains(&c), "channel {c}");
+        }
         // Black/white degenerate cases (upstream NaN guards).
         assert_eq!(Color::rgb(0.0, 0.0, 0.0).get_ok_hsl_h(), 0.0);
         assert_eq!(Color::rgb(1.0, 1.0, 1.0).get_ok_hsl_l().round(), 1.0);
