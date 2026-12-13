@@ -934,10 +934,7 @@ mod tests {
     #[test]
     fn integer_ops() {
         let v = Vector2i::new(3, -4);
-        assert_eq!(
-            v.clamp(Vector2i::ZERO, Vector2i::ONE),
-            Vector2i::new(1, 0)
-        );
+        assert_eq!(v.clamp(Vector2i::ZERO, Vector2i::ONE), Vector2i::new(1, 0));
         assert_eq!(v.clampi(0, 2), Vector2i::new(2, 0));
         assert_eq!(v.mini(0), Vector2i::new(0, -4));
         assert_eq!(v.maxi(0), Vector2i::new(3, 0));
@@ -957,7 +954,6 @@ mod tests {
         assert_eq!(v.max_axis_index(), 0); // 3 → X
         assert_eq!(v.distance_squared_to(Vector2i::ZERO), 25i64);
     }
-
 
     fn assert_f32_approx(actual: f32, expected: f32) {
         assert!(

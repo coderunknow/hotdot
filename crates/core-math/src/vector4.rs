@@ -703,13 +703,23 @@ impl Vector4i {
     /// Component-wise minimum against a scalar (Godot `Vector4i.mini`).
     #[inline]
     pub fn mini(self, scalar: i32) -> Self {
-        Self::new(self.x.min(scalar), self.y.min(scalar), self.z.min(scalar), self.w.min(scalar))
+        Self::new(
+            self.x.min(scalar),
+            self.y.min(scalar),
+            self.z.min(scalar),
+            self.w.min(scalar),
+        )
     }
 
     /// Component-wise maximum against a scalar (Godot `Vector4i.maxi`).
     #[inline]
     pub fn maxi(self, scalar: i32) -> Self {
-        Self::new(self.x.max(scalar), self.y.max(scalar), self.z.max(scalar), self.w.max(scalar))
+        Self::new(
+            self.x.max(scalar),
+            self.y.max(scalar),
+            self.z.max(scalar),
+            self.w.max(scalar),
+        )
     }
 
     /// Returns this vector with each component clamped to `[min, max]`
@@ -990,7 +1000,6 @@ mod tests {
         assert_eq!(z, Vector4i::ZERO);
         assert_eq!(v.distance_squared_to(Vector4i::ZERO), 26i64);
     }
-
 
     fn assert_f32_approx(actual: f32, expected: f32) {
         assert!(

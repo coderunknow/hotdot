@@ -1233,16 +1233,10 @@ mod tests {
         assert_eq!(r, Rect2i::new(Vector2i::new(1, 2), Vector2i::new(3, 4)));
         assert!(!Rect2i::new(Vector2i::ZERO, Vector2i::new(0, 5)).has_area());
         let g = Rect2i::from_xywh(0, 0, 10, 10).grow_side(Side::Left, 3);
-        assert_eq!(
-            g,
-            Rect2i::new(Vector2i::new(-3, 0), Vector2i::new(13, 10))
-        );
+        assert_eq!(g, Rect2i::new(Vector2i::new(-3, 0), Vector2i::new(13, 10)));
         let mut e = Rect2i::from_xywh(5, 5, 5, 5);
         e.expand_to(Vector2i::new(0, 9));
-        assert_eq!(
-            e,
-            Rect2i::new(Vector2i::new(0, 5), Vector2i::new(10, 5))
-        );
+        assert_eq!(e, Rect2i::new(Vector2i::new(0, 5), Vector2i::new(10, 5)));
         // Upstream has no empty-size guard: degenerate rect inside -> true.
         let a = Rect2i::from_xywh(0, 0, 10, 10);
         let empty = Rect2i::new(Vector2i::new(1, 1), Vector2i::ZERO);

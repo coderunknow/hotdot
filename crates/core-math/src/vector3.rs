@@ -926,7 +926,11 @@ impl Vector3i {
     /// (Godot `Vector3i.clampi`).
     #[inline]
     pub fn clampi(self, min: i32, max: i32) -> Self {
-        Self::new(self.x.clamp(min, max), self.y.clamp(min, max), self.z.clamp(min, max))
+        Self::new(
+            self.x.clamp(min, max),
+            self.y.clamp(min, max),
+            self.z.clamp(min, max),
+        )
     }
 
     /// Returns this vector snapped to a multiple of `step` per component;
@@ -934,14 +938,22 @@ impl Vector3i {
     /// `Math::snapped(double)` narrowed back to `int32`).
     #[inline]
     pub fn snapped(self, step: Self) -> Self {
-        Self::new(snap_i(self.x, step.x), snap_i(self.y, step.y), snap_i(self.z, step.z))
+        Self::new(
+            snap_i(self.x, step.x),
+            snap_i(self.y, step.y),
+            snap_i(self.z, step.z),
+        )
     }
 
     /// Returns this vector snapped to a multiple of the scalar `step`
     /// (Godot `Vector3i.snappedi`).
     #[inline]
     pub fn snappedi(self, step: i32) -> Self {
-        Self::new(snap_i(self.x, step), snap_i(self.y, step), snap_i(self.z, step))
+        Self::new(
+            snap_i(self.x, step),
+            snap_i(self.y, step),
+            snap_i(self.z, step),
+        )
     }
 
     /// Index of the smallest component (Godot `Vector3i.min_axis_index`;
@@ -1138,10 +1150,7 @@ mod tests {
         assert_eq!(v.clampi(-2, 2), Vector3i::new(2, -2, 1));
         assert_eq!(v.mini(0), Vector3i::new(0, -4, 0));
         assert_eq!(v.maxi(0), Vector3i::new(3, 0, 1));
-        assert_eq!(
-            Vector3i::new(3, 3, 3).snappedi(2),
-            Vector3i::new(4, 4, 4)
-        );
+        assert_eq!(Vector3i::new(3, 3, 3).snappedi(2), Vector3i::new(4, 4, 4));
         // Nested ternary ties: all-equal → min picks Z, max picks X.
         let t = Vector3i::ONE;
         assert_eq!(t.min_axis_index(), 2);
@@ -1153,7 +1162,6 @@ mod tests {
         assert_eq!(z, Vector3i::ZERO);
         assert_eq!(v.distance_squared_to(Vector3i::ZERO), 26i64);
     }
-
 
     fn assert_f32_approx(actual: f32, expected: f32) {
         assert!(
