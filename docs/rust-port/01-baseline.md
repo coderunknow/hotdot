@@ -136,6 +136,27 @@ metric.
 p50/p95), no material regression (see exit criteria in `03-roadmap.md`).
 **Do not compare across different configs** (e.g., dev vs release, single vs double).
 
+### 4.3.1 Criterion Rust baseline (FROZEN for this session, 2026-12-13)
+
+- **Run/job:** `49092867932` / `151013139021` (`cargo bench (master push, vs
+  cached baseline)` — success) — the latest verified criterion run.
+- **Commit:** `b9482d995fd258426332ab99d92a723e1da83504` (master head, branch
+  base for `arena/8eeac7dd-hotdot`).
+- **Config:** `ubuntu-24.04`, `cargo bench --workspace` (criterion 0.7,
+  `crates/core-math/benches/vector2.rs`, `harness = false`), baseline dir
+  restored from `actions/cache` key `criterion-baseline-<sha>` /
+  restore-prefix `criterion-baseline-`. Lower is better (time) for all
+  metrics — minima of the point estimates:
+ `vector2/distance_to` 1.1382 ns, `vector2/lerp` 402.55 ps,
+  `vector2/normalized` 1.7943 ns, `vector2/length` 1.0941 ns,
+  `vector2/cross` 414.63 ps, `vector2/dot` 394.40 ps,
+  `vector2/mul_scalar` 393.98 ps, `vector2/sub` 368.73 ps,
+  `vector2/add` 485.43 ps (CI `[low point high]` bands in run annotations).
+- **A/B rule:** PR runs compare against this cache (restore-only, never
+  save) under identical runner/toolchain; ADR-007 criterion band ±10 %
+  gates claims; regressions beyond the band are surfaced as `::warning::`
+  annotations (negative signals are never dropped).
+
 ### 4.4 Measurement collection channels (FACT, 2026-12-13)
 
 Job **logs are unreachable from the sandbox** (blocked hosts — see

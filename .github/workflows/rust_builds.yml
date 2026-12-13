@@ -102,17 +102,62 @@ jobs:
         shell: bash
 
   rust-bench:
+    # Name kept stable: it may be referenced as a required status check.
     name: cargo bench (compile gate)
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Show toolchain
         run: cargo --version && rustc --version
       - name: Compile benches
-        # Benchmarks must always compile (roadmap Phase 0.5); they only RUN
-        # on master pushes (rust-bench-run) to keep PR signal fast.
+        # Benchmarks must always compile (roadmap Phase 0.5).
         run: cargo bench --workspace --no-run
+      - name: Restore criterion baseline (restore-only; master runs own it)
+        # A/B under identical conditions: PR reads the same criterion cache
+        # the master-push job wrote (01-baseline 4.3.1). Restore-only — PR
+        # results must never become the baseline (no mixed comparability).
+        uses: actions/cache/restore@v4
+        with:
+          path: target/criterion
+          key: criterion-baseline-${{ github.sha }}
+          restore-keys: criterion-baseline-
+      - name: Run benches vs baseline (time/change annotations + ADR-007 band)
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +e
+          cargo bench --workspace 2>&1 | tee /tmp/bench.out
+          status=$?
+          set -e
+          if [ "$status" -ne 0 ]; then
+            ann=$(grep -E 'error|panicked' /tmp/bench.out | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit "$status"
+          fi
+          awk '/^[^ \t]/ && NF { name=$0 } /(time|change):/ { gsub(/^[ \t]+/, ""); print name " :: " $0 }' /tmp/bench.out \
+            | head -80 | sed -e 's/^/[bench] /' | while IFS= read -r line; do
+              echo "::notice::$line"
+            done
+          # ADR-007 criterion band (+/-10%): surface beyond-band changes as
+          # warnings (never fail the job, never drop the negative signal).
+          awk '
+            /^[^ \t]/ && NF { name=$0 }
+            /change:.*\[/ {
+              line=$0
+              if (match(line, /\[[^]]*\]/)) {
+                seg=substr(line, RSTART + 1, RLENGTH - 2)
+                gsub(/^[ \t]+|[ \t]+$/, "", seg)
+                n=split(seg, pct, /[ \t]+/)
+                point = (n >= 3) ? pct[2] : pct[1]
+                gsub(/[%+]/, "", point)
+                if (point + 0 > 10)
+                  printf "::warning::%s change +%s%% exceeds ADR-007 +10%% regression band\n", name, point
+                else if (point + 0 < -10)
+                  printf "::notice::%s change %s%% beyond ADR-007 -10%% band (improvement)\n", name, point
+              }
+            }
+          ' /tmp/bench.out
 
   rust-bench-run:
     name: cargo bench (master push, vs cached baseline)
