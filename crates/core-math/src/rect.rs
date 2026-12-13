@@ -34,7 +34,6 @@ pub struct Rect2 {
 }
 
 impl Rect2 {
-
     /// Creates a rectangle from `position` and `size`.
     #[inline]
     pub const fn new(position: Vector2, size: Vector2) -> Self {
@@ -314,7 +313,11 @@ impl Rect2 {
             inside = false;
         }
 
-        if inside { 0.0 } else { dist }
+        if inside {
+            0.0
+        } else {
+            dist
+        }
     }
 
     /// Slab-method ray intersection; `Some(hit)` is the entry/exit point
@@ -457,10 +460,7 @@ impl Rect2 {
             self.position,
             Vector2::new(self.position.x + self.size.x, self.position.y),
             Vector2::new(self.position.x, self.position.y + self.size.y),
-            Vector2::new(
-                self.position.x + self.size.x,
-                self.position.y + self.size.y,
-            ),
+            Vector2::new(self.position.x + self.size.x, self.position.y + self.size.y),
         ];
         for axis in [xform.columns[0], xform.columns[1]] {
             let mut maxa = axis.dot(base_points[0]);
@@ -689,7 +689,6 @@ pub struct Rect2i {
 }
 
 impl Rect2i {
-
     /// Creates a rectangle from `position` and `size`.
     #[inline]
     pub const fn new(position: Vector2i, size: Vector2i) -> Self {
@@ -971,6 +970,7 @@ mod tests {
         assert!(overlap.intersects(a, false));
         assert!(!a.intersects(touching, false)); // edge-touching is NOT intersection
         assert!(a.intersects(touching, true)); // ...but counts with include_borders
+
         // Upstream has no empty-size guard: a degenerate rect *inside* `a`
         // is not separated from it (regression: the invented `size > 0`
         // guards are gone).
@@ -1161,7 +1161,10 @@ mod tests {
             Vector2::new(-2.0, 4.0),
             Vector2::new(3.0, -5.0),
         ]);
-        assert_eq!(bp, Rect2::new(Vector2::new(-2.0, -5.0), Vector2::new(7.0, 9.0)));
+        assert_eq!(
+            bp,
+            Rect2::new(Vector2::new(-2.0, -5.0), Vector2::new(7.0, 9.0))
+        );
         assert_eq!(Rect2::from_points(&[]), Rect2::default());
     }
 
@@ -1205,10 +1208,9 @@ mod tests {
             Vector2::new(0.0, 1.0),
             Vector2::new(100.0, 100.0),
         );
-        assert!(!r.intersects_transformed(
-            far_xf,
-            Rect2::new(Vector2::ZERO, Vector2::new(10.0, 10.0))
-        ));
+        assert!(
+            !r.intersects_transformed(far_xf, Rect2::new(Vector2::ZERO, Vector2::new(10.0, 10.0)))
+        );
         // Axis-aligned fast path equals plain intersection.
         let other = Rect2::new(Vector2::new(5.0, 5.0), Vector2::new(10.0, 10.0));
         assert_eq!(r.intersection_transformed(id, other), r.intersection(other));

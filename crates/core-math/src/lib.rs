@@ -42,8 +42,8 @@ pub use math::{
     acos, angle_difference, asin, ceil, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
     floor, fmod, fposmod, fposmodp, inverse_lerp, is_equal_approx, is_equal_approx_with_tol,
     is_finite, is_same, is_zero_approx, lerp, lerp_angle, posmod_i64, pow, rad_to_deg, remap,
-    round, signf, smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2,
-    SQRT12, UNIT_EPSILON,
+    round, signf, smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12,
+    UNIT_EPSILON,
 };
 pub use plane::Plane;
 pub use projection::{Planes, Projection};

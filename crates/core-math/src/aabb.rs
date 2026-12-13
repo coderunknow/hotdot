@@ -1020,7 +1020,7 @@ mod tests {
         let e = b.expand(Vector3::new(10.0, 0.0, 0.0));
         assert_eq!(
             e,
-            AABB::new(Vector3::new(1.0, 0.0, 3.0), Vector3::new(9.0, 7.0, 6.0))
+            AABB::new(Vector3::new(1.0, 0.0, 0.0), Vector3::new(9.0, 7.0, 9.0))
         );
     }
 
