@@ -46,11 +46,15 @@
 - No C++ FFI in the final engine; no Godot C++ code in any Rust crate.
 - Update `04-port-matrix.md` + `07-decisions.md` + this file every PR.
 
-## State snapshot (2026-12-13)
+## State snapshot (2026-12-13, 07:29 UTC)
 
-- Branch `arena/eaf7944b-hotdot`; base `f2547cf`; **PR #1 (plan docs) merged**
-  to master; PR #2 = Phase 0.3 (workspace + core-math + rust CI) pending.
-- Docs: full set on `master` (`docs/rust-port/`, commits `69b969c` + `dd12707`).
+- Branch `arena/eaf7944b-hotdot`; base `f2547cf`; **PR #1 (plan) and PR #2
+  (Phase 0.3) both MERGED** to master. Master push queued: full `runner.yml`
+  SCons matrix (**Phase 0.2 baseline, in flight**) + `🦀 Rust Builds`.
+- Next verification on resume: `gh run list` → master runs green? Then fill
+  `01-baseline.md` §4 (via annotation/summary measurement — logs blocked).
+- Docs: full set on `master` (`docs/rust-port/`, from `69b969c`/`dd12707`,
+  updated through this commit).
 - Decisions: ADR-001 = A (bridge), ADR-005 = C# v1 limitation; ADR-008/009
   decided; ADR-002/003/004/006/007 phase-gated.
 - Matrix: 50 `not-started`, 2 `in-progress` (rows 3, 51), 0 `validated`.
