@@ -467,7 +467,7 @@ impl Basis {
             }
         }
         let mut dots_v = Vector3::new(dots[0], dots[1], dots[2]);
-        if sign != (dots_v.x + dots_v.y + dots_v.z) < 0.0 {
+        if sign != ((dots_v.x + dots_v.y + dots_v.z) < 0.0) {
             dots_v = -dots_v;
         }
         m.scale_local(Vector3::ONE + dots_v);
