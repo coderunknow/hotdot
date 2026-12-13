@@ -62,15 +62,13 @@ pub fn lerp(from: f32, to: f32, weight: f32) -> f32 {
     from + (to - from) * weight
 }
 
-/// Smallest signed angular difference from `from` to `to`, wrapped to
-/// `(-π, π]` (Godot `Math::angle_difference`).
+/// Signed angular difference from `from` to `to` (Godot
+/// `Math::angle_difference`, exact upstream formula
+/// `fmod(2 * d, TAU) - d` with `d = fmod(to - from, TAU)`).
 #[inline]
 pub fn angle_difference(from: f32, to: f32) -> f32 {
-    let mut difference = (to - from) % TAU;
-    if difference < 0.0 {
-        difference += TAU;
-    }
-    difference - PI
+    let difference = (to - from) % TAU;
+    (2.0 * difference) % TAU - difference
 }
 
 /// Interpolates between angles along the shortest path (Godot
@@ -222,7 +220,8 @@ mod tests {
         let to = deg_to_rad(10.0);
         let mid = lerp_angle(from, to, 0.5);
         assert!((rad_to_deg(mid) - 0.0).abs() < 0.001 || (rad_to_deg(mid) - 360.0).abs() < 0.001);
-        assert!((angle_difference(0.0, PI) - PI).abs() <= EPS);
+        // Exact boundary: upstream fmod formula yields -PI for a half turn.
+        assert!((angle_difference(0.0, PI) + PI).abs() <= EPS);
         assert!((angle_difference(0.0, -PI / 2.0) + PI / 2.0).abs() <= EPS);
     }
 

@@ -134,9 +134,10 @@ impl Transform2D {
     #[inline]
     pub fn invert(&mut self) {
         // SWAP(columns[0][1], columns[1][0]) then origin = basis_xform(-origin).
+        // Result is the basis transpose: [(c0.x, c1.x), (c0.y, c1.y)].
         let (x, y) = (self.columns[0], self.columns[1]);
         self.columns[0] = Vector2::new(x.x, y.x);
-        self.columns[1] = Vector2::new(y.y, x.y);
+        self.columns[1] = Vector2::new(x.y, y.y);
         self.columns[2] = self.basis_xform(-self.columns[2]);
     }
 
