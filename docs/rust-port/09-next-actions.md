@@ -49,8 +49,18 @@
     pushes that restores the cached criterion baseline, runs benches, and
     emits `time:`/`change:` lines as `::notice::` annotations (the per-crate
     variance report). **ADR-007 decided** (tolerance bands in `07-decisions.md`).
-11. Then Phase 1 milestones per `03-roadmap.md` (1.1 remainder: Vector3/4,
-    transforms, Rect2…; differential goldens via harness patterns from 0.5).
+11. **[Phase 1.1 remainder — delivered, in this PR]** Full vector set ported:
+    `Vector3`/`Vector3i`/`Vector4`/`Vector4i` (crate split into
+    `vector2.rs`/`vector3.rs`/`vector4.rs` modules, ~60 tests total).
+    Deferred pending source audit (listed in matrix row 3, not faked):
+    `is_*_approx`, `Vector3::slerp`/`cubic_interpolate`/`outer`/octahedral,
+    `project`/`refract`. Next per `03-roadmap.md`: **Phase 1.2** (math
+    utilities: `Math::*` → `crates/core-math` free functions), then 1.3
+    strings, 1.4 containers, Phase 2 (variant core)…
+    **Workflow note (2026-12-13):** per user directive, ALL remaining
+    roadmap work lands in this single PR (opened from
+    `arena/8eeac7dd-hotdot`); it stays **open and unmerged** until every
+    phase is complete — CI green validates each increment.
 
 ## Never do (standing constraints)
 
