@@ -1385,7 +1385,12 @@ mod tests {
         let inv = p.inverse();
         let prod = p * inv;
         for (col, exp) in prod.columns.iter().zip(Projection::IDENTITY.columns.iter()) {
-            for (a, b) in [(col.x, exp.x), (col.y, exp.y), (col.z, exp.z), (col.w, exp.w)] {
+            for (a, b) in [
+                (col.x, exp.x),
+                (col.y, exp.y),
+                (col.z, exp.z),
+                (col.w, exp.w),
+            ] {
                 assert_approx(a, b);
             }
         }

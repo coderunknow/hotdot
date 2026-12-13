@@ -511,7 +511,6 @@ impl From<(f32, f32, f32)> for Vector3 {
 /// 3D vector using 32-bit integer coordinates (Godot `Vector3i`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Vector3i {
-
     /// X axis coordinate.
     pub x: i32,
     /// Y axis coordinate.
