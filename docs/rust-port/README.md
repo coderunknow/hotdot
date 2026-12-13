@@ -44,9 +44,10 @@
   cold-cache build/test wall times for all 20 CI jobs; full matrix 20/20 green
   (run `49081984410`). Every number cites a run/job in `01-baseline.md` §4.
   FPS/physics/memory benchmarks still pending bench harness (roadmap 0.5).
-- **Phases 0.1–0.4 of the roadmap are complete** (plan, baseline, workspace,
-  toolchain resolution). **0.5 (bench harness) and Phase 1 are next** — see
-  `09-next-actions.md`.
+- **Phases 0.1–0.5 of the roadmap are complete** (plan, baseline, workspace,
+  toolchain resolution, bench harness + ADR-007 tolerance bands). **Phase 1
+  (math: vectors remainder → transforms → geometry utils → strings →
+  containers) is next** — see `09-next-actions.md`.
 - **Feasibility:** full parity is **technically feasible as a multi-phase program**
   but **not realistically achievable in a single session/sandbox** (1.63 M LOC,
   833 classes, 7 platforms, 5 renderers, editor). Evidence in `02-feasibility.md`.

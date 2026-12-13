@@ -54,7 +54,7 @@
 | Audio backends | `alsa`, `pulseaudio` (or `libpulse-binding`), `coreaudio-rs`, `wasapi`/`cpal` | bindings/mixed | MIT/Apache | per-platform; **[UNKNOWN]** maturity per backend → audit |
 | Async/net extras | `tokio` only if needed (editor HTTP etc.) | pure Rust | MIT | footprint: prefer sync where Godot is sync |
 | Proc-macros | `syn`, `quote`, `proc-macro2` | pure Rust | MIT/Apache | GodotClass derive |
-| Testing/bench | `criterion`, `insta` (golden), `proptest` | pure Rust | MIT/Apache | differential harness |
+| Testing/bench | `criterion` **0.7.0 adopted** (2026-12-13; latest tag verified via github.com/bheisler/criterion.rs/tags — 0.7.0, Jul 2025; MIT/Apache-2.0; active maintenance), `insta` (golden, later), `proptest` (later) | pure Rust | MIT/Apache | differential harness; benches colocated in `crates/*/benches/` + `cargo bench` workspace command |
 | LSP server | `lsp-server`/`lsp-types` | pure Rust | MIT/Apache | GDScript LSP |
 | glTF | `gltf` crate | pure Rust | MIT/Apache | plus in-repo extensions coverage |
 | Physics (if ADR-004 changes) | `rapier`/`parry` | pure Rust | Apache-2.0 | default remains port of godot_physics for parity |

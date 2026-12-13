@@ -96,14 +96,29 @@
   concepts); `wgpu` revisit for web/WebGPU later.
 - **Decision:** _pending_
 
-## ADR-007 — Performance parity tolerance (proposed)
+## ADR-007 — Performance parity tolerance (decided)
 
-- **Status:** `proposed` — needs baseline numbers first (Phase 0.2).
-- **Context:** "no material regression" must be quantified: e.g., startup p50
-  within ±10%, frame time p95 within ±10% of C++ baseline on identical
-  workloads, memory RSS within ±15% (**[ESTIMATE]** bands, recalibrate with
-  baseline data).
-- **Decision:** _pending baseline measurement_
+- **Status:** `decided` (2026-12-13, informed by measured baseline
+  `01-baseline.md` §4; **recalibrate once before the Phase 11 cutover gate**
+  using engine-level Rust measurements).
+- **Context:** "no material regression" must be quantified. Measured facts:
+  cross-run startup variance on the same config reached **13.6 %** (0.426 s →
+  0.484 s) under differing runner concurrency, while RSS was stable to
+  **0.005 %** and binary size was **byte-identical**. Tolerances must sit
+  above measurement noise but tight enough to catch real regressions.
+- **Decision — provisional bands (same runner, same config, ≥5 samples):**
+  - Startup / frame-time means and p95: within **±15 %** of C++ baseline
+    (band > observed 13.6 % cross-run noise; tighten to ±10 % once benches
+    run on a dedicated/idle runner).
+  - Peak RSS: within **±10 %** (observed noise 0.005 % — band is generous to
+    allow allocator/layout differences, still catches leaks).
+  - Stripped binary size: within **±10 %** per target.
+  - Criterion micro-benches: `change:` within **±10 %**; any `change:` outside
+    the band (or CI-red benches) blocks merge until root-caused.
+  - Any breach → investigate root cause before merge; never silently accept,
+    never silently widen the band.
+- **Consequences:** bands encoded in review checklists and, where automatable,
+  in bench-report gates. Recalibration is an explicit pre-cutover task.
 
 ## ADR-008 — Sandbox vs CI authority (decided)
 
