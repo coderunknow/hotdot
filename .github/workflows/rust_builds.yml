@@ -112,20 +112,39 @@ jobs:
         run: cargo --version && rustc --version
       - name: Compile benches
         # Benchmarks must always compile (roadmap Phase 0.5).
+        if: github.event_name != 'pull_request'
         run: cargo bench --workspace --no-run
-      - name: Restore criterion baseline (restore-only; master runs own it)
-        # A/B under identical conditions: PR reads the same criterion cache
-        # the master-push job wrote (01-baseline 4.3.1). Restore-only — PR
-        # results must never become the baseline (no mixed comparability).
-        uses: actions/cache/restore@v4
-        with:
-          path: target/criterion
-          key: criterion-baseline-${{ github.sha }}
-          restore-keys: criterion-baseline-
-      - name: Run benches vs baseline (time/change annotations + ADR-007 band)
+      - name: A/B — bench merge-base then head on THIS runner
+        if: github.event_name == 'pull_request'
+        # Identical-conditions A/B (01-baseline 4.3.1): both sides run on the
+        # same runner minutes apart; criterion's change: lines then compare
+        # head vs base without cross-instance noise (measured 2026-12-13:
+        # cross-instance runs of unchanged code differed +23%..+121% on
+        # sub-ns benches — cross-run numbers are NOT comparable).
         shell: bash
         run: |
           set -euo pipefail
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          git worktree add --detach /tmp/bench-base "$BASE_SHA"
+          # Base side first; shared target dir so criterion stores it as the
+          # comparison baseline for the head run that follows.
+          set +e
+          (cd /tmp/bench-base && CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" \
+            cargo bench --workspace 2>&1 | tee /tmp/bench-base.out)
+          status=$?
+          set -e
+          # Fallback if criterion wrote under the worktree's own target/.
+          if [ ! -d target/criterion ] && [ -d /tmp/bench-base/target/criterion ]; then
+            mkdir -p target
+            cp -r /tmp/bench-base/target/criterion target/
+          fi
+          if [ "$status" -ne 0 ]; then
+            ann=$(grep -E 'error|panicked' /tmp/bench-base.out | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::base-side bench failed: $ann"
+            exit "$status"
+          fi
+          git worktree remove --force /tmp/bench-base
           set +e
           cargo bench --workspace 2>&1 | tee /tmp/bench.out
           status=$?
@@ -158,6 +177,9 @@ jobs:
               }
             }
           ' /tmp/bench.out
+      - name: Compile benches (master push — run happens in rust-bench-run)
+        if: github.event_name != 'pull_request'
+        run: cargo bench --workspace --no-run
 
   rust-bench-run:
     name: cargo bench (master push, vs cached baseline)

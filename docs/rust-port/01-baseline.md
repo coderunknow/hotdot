@@ -152,10 +152,17 @@ p50/p95), no material regression (see exit criteria in `03-roadmap.md`).
   `vector2/cross` 414.63 ps, `vector2/dot` 394.40 ps,
   `vector2/mul_scalar` 393.98 ps, `vector2/sub` 368.73 ps,
   `vector2/add` 485.43 ps (CI `[low point high]` bands in run annotations).
-- **A/B rule:** PR runs compare against this cache (restore-only, never
-  save) under identical runner/toolchain; ADR-007 criterion band ±10 %
-  gates claims; regressions beyond the band are surfaced as `::warning::`
-  annotations (negative signals are never dropped).
+- **A/B rule (REVISED 2026-12-13 after measured evidence):** the frozen
+  cache above is the *master trend* reference (master-push job only).
+  PR A/B runs **merge-base and head back-to-back on the same runner
+  instance** (rust-bench job worktree dance) — that is the comparable,
+  minimum-noise pair. **Cross-instance numbers are NOT comparable:**
+  run `49121426890` (PR, instance B) vs `49092867932` (master, instance A)
+  measured **+23 % … +121 % on semantically-identical vector2 benches**
+  (module-move-only refactor; every sub-ns bench floored at ~820 ps on
+  instance B) — environment, not code. ADR-007 criterion band ±10 %
+  applies only to same-instance pairs; beyond-band changes surface as
+  `::warning::` annotations (negative signals are never dropped).
 
 ### 4.4 Measurement collection channels (FACT, 2026-12-13)
 
