@@ -33,8 +33,10 @@ See `08-ci-and-resources.md` for resource limits and `09-next-actions.md` for un
 
 ## 3. CI baseline procedure (to run on GitHub Actions, not sandbox)
 
-> These commands are the **reproducible baseline**. They have **not been run**
-> in this session (no CI run triggered). Do not claim results until run.
+> These commands are the **reproducible baseline**. They have since been
+> executed on GitHub Actions (full matrix green, run `49081984410`); results
+> are recorded in §4 with run/job citations. The local commands below remain
+> the procedure for reproducing outside CI.
 
 ```bash
 # Linux editor (primary baseline) — mirrors .github/workflows/linux_builds.yml
@@ -61,24 +63,80 @@ scons platform=linuxbsd target=editor dev_build=yes use_tsan=yes use_llvm=yes li
 scons platform=linuxbsd target=template_release modules_enabled_by_default=no module_text_server_fb_enabled=no disable_3d=yes disable_advanced_gui=yes disable_physics_2d=yes disable_physics_3d=yes deprecated=no minizip=no brotli=no
 ```
 
-## 4. Benchmarks to establish (NOT YET RUN — no numbers claimed)
+## 4. Baseline numbers (MEASURED — every number cites a run/job)
 
-| Benchmark | Workload | Metric | Config | Status |
-|---|---|---|---|---|
-| Startup | `--headless --quit` on empty project | wall time, RSS | editor + template, linuxbsd x86_64 | **NOT RUN** |
-| Unit tests | `--test` full suite | pass/fail, wall time | dev_build, tests=yes | **NOT RUN** |
-| GDScript | 704 scripts via test runner | pass/fail vs 511 `.out` | editor | **NOT RUN** |
-| 2D scene | demo 2D project, 60 frames headless | FPS, frame time p50/p95, RSS | template_release | **NOT RUN** |
-| 3D scene | demo 3D project (Vulkan), 60 frames | FPS, frame time, GPU time | template_release, vulkan=yes | **NOT RUN** |
-| Physics | 2D/3D stress (N bodies, 60 frames) | step time, FPS | template_release | **NOT RUN** |
-| Memory | editor + 3D scene | peak RSS, allocations | dev_build | **NOT RUN** |
-| Binary size | editor + template | bytes, stripped/unstripped | release | **NOT RUN** |
+Collection channels: see §4.1. Config for all Linux editor numbers:
+`ubuntu-24.04`, `SCONS_FLAGS=dev_mode=yes module_text_server_fb_enabled=yes`
++ `module_mono_enabled=yes compiledb=yes` (binary
+`godot.linuxbsd.editor.x86_64.mono`, stripped for size measurements).
+
+### 4.1 Startup / RSS / sizes — `::notice::` annotations
+
+| Metric | Value | Run / job |
+|---|---|---|
+| Startup wall (`--headless --quit`, warmup + n=5) | **mean 0.484 s**, min 0.430, max 0.520, **stdev 0.049** | run `49089364212` / job `151002237878` (master) |
+| Startup wall (same workload, second sample) | mean 0.426 s, min 0.420, max 0.430, stdev 0.005, n=5 | run `49083273684` / job `150984293233` (PR #3) |
+| **Cross-run startup variance** | mean delta **13.6 %** (0.426→0.484) under different runner concurrency — calibration input for ADR-007 tolerance | both runs above |
+| Max RSS (5 startup runs) | **229,972 KiB** (≈224.6 MiB) | run `49089364212` / job `151002237878` |
+| Max RSS (second sample) | 229,960 KiB (Δ12 KiB = 0.005 % — highly stable) | run `49083273684` / job `150984293233` |
+| Editor mono binary (stripped) | **168,567,000 B** (identical both runs — deterministic) | both runs above |
+| Template release mono (stripped) | **102,476,952 B** | run `49089364212` (artifact-size step) |
+| Template debug mono (stripped) | **98,770,072 B** | run `49089364212` |
+| Minimal template release (stripped) | **52,040,216 B** | run `49089364212` |
+| Unstripped sizes | **NOT CAPTURED** (strip runs before measurement) — add if needed later | — |
+
+### 4.2 Build wall + test wall — job API step timings
+
+Cold-cache full matrix, **run `49081984410` — 20/20 jobs ✅ success** (the
+authoritative "SCons CI green" evidence for milestone 0.3):
+
+| Job | Compilation step | Unit tests step | Job total |
+|---|---|---|---|
+| Linux Editor w/ Mono | 2231 s (37 m 11 s) | **16 s ✅** | 2995 s |
+| Linux doubles + GCC sanitizers | 2424 s | 108 s ✅ | 2830 s |
+| Linux clang sanitizers | 1201 s | 111 s ✅ | 1468 s |
+| Linux ThreadSanitizer | 932 s | 175 s ✅ | 1238 s |
+| Linux Template mono release | 1614 s | 11 s ✅ | 1674 s |
+| Linux Template mono debug | 980 s | 10 s ✅ | 1028 s |
+| Linux Minimal template | 653 s | 9 s ✅ | 708 s |
+| Windows Editor | 2193 s | 18 s ✅ | 2255 s |
+| Windows Editor clang-cl | 1949 s | 23 s ✅ | 2027 s |
+| Windows Template (MSVC) | 1422 s | 12 s ✅ | 1476 s |
+| Windows Template GCC | 3227 s | 15 s ✅ | 3290 s |
+| macOS Editor | (step named differently) | 20 s ✅ | 3096 s |
+| macOS Template | — | 13 s ✅ | 2209 s |
+| Android Editor / arm32 / arm64 | 875 / 991 / 680 s | (no test step) ✅ | 1087 / 1140 / 815 s |
+| Web Template threads / no-threads | 684 / 756 s | (no test step) ✅ | 719 / 797 s |
+| iOS Template | — | — | 854 s ✅ |
+| Static checks | — | — | 29 s ✅ |
+
+Warm-cache rerun (run `49089364212`, nothing C++ changed): Linux Editor w/ Mono
+compile **43 s**, unit tests **13 s** — cache-effect evidence, not a parity
+metric.
+
+- **Unit tests:** pass = step success (exit 0) on every job above; includes the
+  **GDScript suite** (`modules/gdscript/tests/test_gdscript.cpp` compiled in
+  via `dev_mode → tests=yes`, runs inside `--test`). Per-script pass counts are
+  **not extractable without logs** (blocked) — treat step exit as the gate;
+  full per-script breakdown is a Rust-parity deliverable from the harness (0.5).
+- Run `49089364212`: 19/20 ✅ — **Android Editor flaked** at "Generate Godot
+  editor" (Perfetto warning; `android_builds.yml` untouched by rust-port work;
+  same jobs pass in other runs — tracked flake, not a baseline regression).
+
+### 4.3 Still NOT RUN (needs demo projects + bench harness, roadmap 0.5)
+
+| Benchmark | Workload | Metric | Status |
+|---|---|---|---|
+| 2D scene | demo 2D project, 60 frames headless | FPS, frame time p50/p95, RSS | **NOT RUN** |
+| 3D scene | demo 3D project (Vulkan), 60 frames | FPS, frame time, GPU time | **NOT RUN** |
+| Physics stress | 2D/3D N bodies, 60 frames | step time, FPS | **NOT RUN** |
+| Memory (steady state) | editor + 3D scene | peak RSS, allocations | **NOT RUN** |
 
 **Rule for Rust parity:** identical workloads/configs, report variance (mean ± stdev,
 p50/p95), no material regression (see exit criteria in `03-roadmap.md`).
 **Do not compare across different configs** (e.g., dev vs release, single vs double).
 
-### 3.1 Measurement collection channels (FACT, 2026-12-13)
+### 4.4 Measurement collection channels (FACT, 2026-12-13)
 
 Job **logs are unreachable from the sandbox** (blocked hosts — see
 `08-ci-and-resources.md`), so baseline numbers are collected via:
@@ -98,7 +156,7 @@ Job **logs are unreachable from the sandbox** (blocked hosts — see
    `--test`).
 3. **Job/step conclusions** — pass/fail evidence with run IDs.
 
-Each recorded number in §4 must cite its run/job ID. No number without a run.
+Each recorded number in §4 cites its run/job ID. No number without a run.
 
 ## 5. What "baseline buildable" means during Rust development
 
@@ -106,8 +164,10 @@ Each recorded number in §4 must cite its run/job ID. No number without a run.
   Rust work must not break SCons (Cargo workspace added alongside, see roadmap).
 - **[FACT]** Retire C++/SCons **only** when Rust replacement is independently
   validated (same tests/benchmarks pass in Rust CI). Until then, both build in CI.
-- **[UNKNOWN]** Exact CI baseline numbers (startup time, FPS, RSS) — must be
-  measured on first CI run. Do not estimate; measure.
+- **[FACT]** Startup/RSS/size/build/test baselines **measured** (§4, runs
+  `49081984410`, `49089364212`, `49083273684`). Still to measure: FPS /
+  frame-time / physics-stress benchmarks (§4.3 — require demo projects and
+  bench harness, roadmap 0.5). Do not estimate; measure.
 
 ## 6. Rollback
 
