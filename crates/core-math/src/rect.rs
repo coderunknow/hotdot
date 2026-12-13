@@ -554,9 +554,7 @@ mod tests {
             r.merge(other),
             Rect2i::new(Vector2i::ZERO, Vector2i::new(15, 15))
         );
-        assert!(
-            r.encloses(Rect2i::new(Vector2i::new(1, 1), Vector2i::new(2, 2)))
-        );
+        assert!(r.encloses(Rect2i::new(Vector2i::new(1, 1), Vector2i::new(2, 2))));
         assert!(!r.encloses(other));
         assert_eq!(
             r.grow(2),
