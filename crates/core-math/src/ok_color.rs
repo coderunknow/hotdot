@@ -171,17 +171,17 @@ fn compute_max_saturation(a: f32, b: f32) -> f32 {
     let m = m_ * m_ * m_;
     let sv = s_ * s_ * s_;
 
-    let l_dS = 3.0 * k_l * l_ * l_;
-    let m_dS = 3.0 * k_m * m_ * m_;
-    let s_dS = 3.0 * k_s * s_ * s_;
+    let l_ds = 3.0 * k_l * l_ * l_;
+    let m_ds = 3.0 * k_m * m_ * m_;
+    let s_ds = 3.0 * k_s * s_ * s_;
 
-    let l_dS2 = 6.0 * k_l * k_l * l_;
-    let m_dS2 = 6.0 * k_m * k_m * m_;
-    let s_dS2 = 6.0 * k_s * k_s * s_;
+    let l_ds2 = 6.0 * k_l * k_l * l_;
+    let m_ds2 = 6.0 * k_m * k_m * m_;
+    let s_ds2 = 6.0 * k_s * k_s * s_;
 
     let f = wl * l + wm * m + ws * sv;
-    let f1 = wl * l_dS + wm * m_dS + ws * s_dS;
-    let f2 = wl * l_dS2 + wm * m_dS2 + ws * s_dS2;
+    let f1 = wl * l_ds + wm * m_ds + ws * s_ds;
+    let f2 = wl * l_ds2 + wm * m_ds2 + ws * s_ds2;
 
     s -= f * f1 / (f1 * f1 - 0.5 * f * f2);
     s
@@ -299,25 +299,19 @@ fn get_st_mid(a_: f32, b_: f32) -> St {
         + 1.0
             / (7.4477897
                 + 4.1590123 * b_
-                + a_
-                    * (-2.1955736
-                        + 1.751984 * b_
-                        + a_
-                            * (-2.1370494
-                                - 10.02301 * b_
-                                + a_ * (-4.2489457 + 5.387708 * b_ + 4.69891 * a_))));
+                + a_ * (-2.1955736
+                    + 1.751984 * b_
+                    + a_ * (-2.1370494 - 10.02301 * b_
+                        + a_ * (-4.2489457 + 5.387708 * b_ + 4.69891 * a_))));
 
     let t = 0.11239642
         + 1.0
-            / (1.6132032
-                - 0.6812438 * b_
-                + a_
-                    * (0.40370612
-                        + 0.9014812 * b_
-                        + a_
-                            * (-0.27087943
-                                + 0.6122399 * b_
-                                + a_ * (0.00299215 - 0.45399568 * b_ - 0.14661872 * a_))));
+            / (1.6132032 - 0.6812438 * b_
+                + a_ * (0.40370612
+                    + 0.9014812 * b_
+                    + a_ * (-0.27087943
+                        + 0.6122399 * b_
+                        + a_ * (0.00299215 - 0.45399568 * b_ - 0.14661872 * a_))));
 
     St { s, t }
 }
@@ -343,11 +337,7 @@ fn get_cs(l: f32, a_: f32, b_: f32) -> Cs {
     let c_b0 = (1.0 - l) * 0.8;
     let c_0 = (1.0 / (1.0 / (c_a0 * c_a0) + 1.0 / (c_b0 * c_b0))).sqrt();
 
-    Cs {
-        c_0,
-        c_mid,
-        c_max,
-    }
+    Cs { c_0, c_mid, c_max }
 }
 
 /// Upstream `okhsl_to_srgb`.
@@ -378,21 +368,17 @@ pub(crate) fn okhsl_to_srgb(hsl: Hsl) -> Rgb {
     let mid = 0.8;
     let mid_inv = 1.25;
 
-    let c;
-    let k_1;
-    let k_2;
-    if s < mid {
+    let c = if s < mid {
         let t = mid_inv * s;
-        k_1 = mid * c_0;
-        k_2 = 1.0 - k_1 / c_mid;
-        c = t * k_1 / (1.0 - k_2 * t);
+        let k_1 = mid * c_0;
+        let k_2 = 1.0 - k_1 / c_mid;
+        t * k_1 / (1.0 - k_2 * t)
     } else {
         let t = (s - mid) / (1.0 - mid);
-        let k_0 = c_mid;
-        k_1 = (1.0 - mid) * c_mid * c_mid * mid_inv * mid_inv / c_0;
-        k_2 = 1.0 - k_1 / (c_max - c_mid);
-        c = k_0 + t * k_1 / (1.0 - k_2 * t);
-    }
+        let k_1 = (1.0 - mid) * c_mid * c_mid * mid_inv * mid_inv / c_0;
+        let k_2 = 1.0 - k_1 / (c_max - c_mid);
+        c_mid + t * k_1 / (1.0 - k_2 * t)
+    };
 
     let rgb = oklab_to_linear_srgb(Lab {
         l: l_pos,
@@ -436,25 +422,19 @@ pub(crate) fn srgb_to_okhsl(rgb: Rgb) -> Hsl {
     let mid = 0.8;
     let mid_inv = 1.25;
 
-    let s;
-    if c < c_mid {
+    let s = if c < c_mid {
         let k_1 = mid * c_0;
         let k_2 = 1.0 - k_1 / c_mid;
-        let t = c / (k_1 + k_2 * c);
-        s = t * mid;
+        (c / (k_1 + k_2 * c)) * mid
     } else {
         let k_0 = c_mid;
         let k_1 = (1.0 - mid) * c_mid * c_mid * mid_inv * mid_inv / c_0;
         let k_2 = 1.0 - k_1 / (c_max - c_mid);
         let t = (c - k_0) / (k_1 + k_2 * (c - k_0));
-        s = mid + (1.0 - mid) * t;
-    }
+        mid + (1.0 - mid) * t
+    };
 
-    Hsl {
-        h,
-        s,
-        l: toe(l),
-    }
+    Hsl { h, s, l: toe(l) }
 }
 
 /// Upstream `okhsv_to_srgb`.
@@ -491,9 +471,7 @@ pub(crate) fn okhsv_to_srgb(hsv: Hsv) -> Rgb {
         a: a_ * c_vt,
         b: b_ * c_vt,
     });
-    let scale_l = (1.0
-        / rgb_scale.r.max(rgb_scale.g).max(rgb_scale.b).max(0.0))
-    .cbrt();
+    let scale_l = (1.0 / rgb_scale.r.max(rgb_scale.g).max(rgb_scale.b).max(0.0)).cbrt();
 
     l *= scale_l;
     c *= scale_l;

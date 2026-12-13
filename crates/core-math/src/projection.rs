@@ -91,20 +91,14 @@ impl Projection {
 
     /// In-place identity (Godot `set_identity`).
     pub fn set_identity(&mut self) {
-        for i in 0..4 {
-            for j in 0..4 {
-                self.columns[i][j] = if i == j { 1.0 } else { 0.0 };
-            }
-        }
+        // Same values as the IDENTITY literal (no per-index loop needed —
+        // Vector4 has no iter_mut and index loops trip needless_range_loop).
+        *self = Self::IDENTITY;
     }
 
     /// In-place zero matrix (Godot `set_zero`).
     pub fn set_zero(&mut self) {
-        for i in 0..4 {
-            for j in 0..4 {
-                self.columns[i][j] = 0.0;
-            }
-        }
+        self.columns = [Vector4::ZERO; 4];
     }
 
     /// Determinant of the 4×4 matrix (Godot `determinant`).
@@ -699,10 +693,12 @@ impl Projection {
 
     /// Componentwise bit-same comparison (Godot `is_same`).
     pub fn is_same(self, other: Projection) -> bool {
-        (0..4).all(|i| is_same(self.columns[i].x, other.columns[i].x)
-            && is_same(self.columns[i].y, other.columns[i].y)
-            && is_same(self.columns[i].z, other.columns[i].z)
-            && is_same(self.columns[i].w, other.columns[i].w))
+        (0..4).all(|i| {
+            is_same(self.columns[i].x, other.columns[i].x)
+                && is_same(self.columns[i].y, other.columns[i].y)
+                && is_same(self.columns[i].z, other.columns[i].z)
+                && is_same(self.columns[i].w, other.columns[i].w)
+        })
     }
 
     /// Inverts in place (Mesa `util_invert_mat4x4`, via upstream
@@ -801,8 +797,8 @@ impl Projection {
 
         // back substitute row 3
         let s = 1.0 / wtmp[3][3];
-        for col in 4..8 {
-            wtmp[3][col] *= s;
+        for v in &mut wtmp[3][4..8] {
+            *v *= s;
         }
 
         // back substitute row 2
@@ -1067,9 +1063,10 @@ impl Projection {
         // 2. Intersect horizon, left and right to obtain the combined
         // camera origin.
         let horizon = Plane::from_normal_point(Vector3::new(0.0, 1.0, 0.0), Vector3::ZERO);
-        let Some(origin) =
-            horizon.intersect_3(planes[0][Planes::Left as usize], planes[1][Planes::Right as usize])
-        else {
+        let Some(origin) = horizon.intersect_3(
+            planes[0][Planes::Left as usize],
+            planes[1][Planes::Right as usize],
+        ) else {
             return proj; // "Can't determine camera origin"
         };
 
@@ -1092,9 +1089,10 @@ impl Projection {
             return proj;
         };
         top_left = other;
-        let Some(o) =
-            far_plane.intersect_3(planes[1][Planes::Left as usize], planes[1][Planes::Top as usize])
-        else {
+        let Some(o) = far_plane.intersect_3(
+            planes[1][Planes::Left as usize],
+            planes[1][Planes::Top as usize],
+        ) else {
             return proj;
         };
         other = o;
@@ -1401,9 +1399,9 @@ mod tests {
         let near = p.get_projection_plane(Planes::Near);
         let far = p.get_projection_plane(Planes::Far);
         assert!(near.has_point(Vector3::new(0.0, 0.0, -0.05), 1e-3));
-        // far-plane coefficients subtract nearly-equal f32 values (c23 - c22
-        // cancellation) — the extracted plane is only accurate to ~1e-2.
-        assert!(far.has_point(Vector3::new(0.0, 0.0, -400.0), 1e-2));
+        // far-plane z_raw = -1 - c22 cancels to ~2.5e-4; the normalize
+        // divides d by it, amplifying f32 error to ~0.2 at z_far=400.
+        assert!(far.has_point(Vector3::new(0.0, 0.0, -400.0), 0.5));
         // Camera origin is behind the near plane (positive side).
         assert!(near.distance_to(Vector3::ZERO) > 0.0);
 
