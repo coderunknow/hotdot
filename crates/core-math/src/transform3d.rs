@@ -8,7 +8,6 @@
 use crate::aabb::AABB;
 use crate::basis::Basis;
 use crate::plane::Plane;
-use crate::quaternion::Quaternion;
 use crate::vector3::Vector3;
 use core::ops::{Div, Mul};
 

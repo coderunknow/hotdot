@@ -69,6 +69,32 @@
     exact negative-size edge behavior, segment/plane boundary cases.
     Next: **Phase 1.1 transforms** (`Transform2D`/`Quaternion`/`Basis`/
     `Transform3D`/`Projection`/`Color`), then Phase 1.2 math utils.
+13. **[Phase 1.1 transforms (part 1) + 1.2 start — delivered, in this
+    PR]** `Transform2D` full source-faithful port (columns layout,
+    rotation-only `inverse()` per upstream FIXME, affine inverse,
+    scale/skew, xform incl. Rect2, composition, `interpolate_with`),
+    `math.rs` Phase 1.2 core (`lerp`, `lerp_angle`, `angle_difference`
+    with the exact upstream `fmod(2d,TAU)-d` formula, `inverse_lerp`,
+    `remap`, `cubic_interpolate`, `smoothstep`, deg/rad, `snapped`,
+    `wrapf`/`wrapi`, `posmod`, `is_equal_approx`/`is_same`/`is_finite`/
+    `is_zero_approx`), vectors gained the source-audited `is_*` family,
+    `angle`/`rotated`/`from_angle`, `slerp`, `cubic_interpolate`, and
+    Godot's non-finite normalize guard. Fixed en route: `invert()`
+    transpose component order (caught by round-trip test).
+14. **[Phase 1.1 transforms (part 2) — delivered, in this PR]**
+    `Quaternion` (axis-angle, shortest-arc, YXZ euler, slerp/slerpni,
+    log/exp, `get_nearest_log`, spherical cubic ± in-time, Hamilton
+    product, Rodrigues xform), `Basis` (transposed row storage, all six
+    Euler orders with upstream truncation epsilon, Gram-Schmidt, Jacobi
+    `diagonalize`, quaternion conversion, scale decomposition,
+    `rotate_sh`, `looking_at`, FLIP_*), `Transform3D` (affine vs
+    transpose inverse, AABB/Plane xform incl. fast variants,
+    `inverse_xform`, `interpolate_with`), plus `Vector3::
+    get_any_perpendicular`/`is_normalized`/`inverse`, `AABB::expand_to`,
+    `EulerOrder`, clamped `asin`/`acos`, `signf`,
+    `cubic_interpolate_in_time`, `UNIT_EPSILON`/`CMP_EPSILON2`/`SQRT12`.
+    Next: `Projection` + `Color`, then rest of 1.2 (`Math::*`
+    trig/rounding), 1.3 strings.
 
 ## Never do (standing constraints)
 

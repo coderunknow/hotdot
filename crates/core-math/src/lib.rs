@@ -36,10 +36,10 @@ mod vector4;
 pub use aabb::AABB;
 pub use basis::Basis;
 pub use math::{
-    angle_difference, asin, acos, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
-    EulerOrder, fposmod, inverse_lerp, is_equal_approx, is_equal_approx_with_tol, is_finite,
-    is_same, is_zero_approx, lerp, lerp_angle, posmod_i64, rad_to_deg, remap, signf,
-    smoothstep, snapped, wrapf, wrapi, CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
+    acos, angle_difference, asin, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
+    fposmod, inverse_lerp, is_equal_approx, is_equal_approx_with_tol, is_finite, is_same,
+    is_zero_approx, lerp, lerp_angle, posmod_i64, rad_to_deg, remap, signf, smoothstep, snapped,
+    wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
 };
 pub use plane::Plane;
 pub use quaternion::Quaternion;

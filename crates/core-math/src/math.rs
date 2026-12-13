@@ -256,7 +256,11 @@ pub fn cubic_interpolate_in_time(
     post_t: f32,
 ) -> f32 {
     let t = lerp(0.0, to_t, weight);
-    let w_a1 = if pre_t == 0.0 { 0.0 } else { (t - pre_t) / -pre_t };
+    let w_a1 = if pre_t == 0.0 {
+        0.0
+    } else {
+        (t - pre_t) / -pre_t
+    };
     let a1 = lerp(pre, from, w_a1);
     let w_a2 = if to_t == 0.0 { 0.5 } else { t / to_t };
     let a2 = lerp(from, to, w_a2);

@@ -6,8 +6,8 @@
 //! tests against the C++ baseline are pending (see `04-port-matrix.md`).
 use crate::basis::Basis;
 use crate::math::{
-    self, acos, cubic_interpolate, cubic_interpolate_in_time, is_equal_approx, is_finite,
-    is_same, CMP_EPSILON, UNIT_EPSILON,
+    self, acos, cubic_interpolate, cubic_interpolate_in_time, is_equal_approx, is_finite, is_same,
+    CMP_EPSILON, UNIT_EPSILON,
 };
 use crate::vector3::Vector3;
 use core::ops::{
@@ -289,7 +289,7 @@ impl Quaternion {
         weight: f32,
     ) -> Self {
         // Align flip phases.
-        let mut from_q = Basis::from_quaternion(self).get_rotation_quaternion();
+        let from_q = Basis::from_quaternion(self).get_rotation_quaternion();
         let mut pre_q = Basis::from_quaternion(pre_a).get_rotation_quaternion();
         let mut to_q = Basis::from_quaternion(b).get_rotation_quaternion();
         let mut post_q = Basis::from_quaternion(post_b).get_rotation_quaternion();
@@ -341,7 +341,7 @@ impl Quaternion {
         post_b_t: f32,
     ) -> Self {
         // Align flip phases.
-        let mut from_q = Basis::from_quaternion(self).get_rotation_quaternion();
+        let from_q = Basis::from_quaternion(self).get_rotation_quaternion();
         let mut pre_q = Basis::from_quaternion(pre_a).get_rotation_quaternion();
         let mut to_q = Basis::from_quaternion(b).get_rotation_quaternion();
         let mut post_q = Basis::from_quaternion(post_b).get_rotation_quaternion();

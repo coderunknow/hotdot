@@ -7,7 +7,7 @@
 //! formatting is deferred; `is_symmetric` (upstream `MATH_CHECKS`-only)
 //! stays private to [`Basis::diagonalize`].
 use crate::math::{
-    self, acos, asin, is_equal_approx, is_equal_approx_with_tol, is_same, is_zero_approx, signf,
+    self, acos, asin, is_equal_approx, is_equal_approx_with_tol, is_zero_approx, signf,
     EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
 };
 use crate::quaternion::Quaternion;
@@ -201,11 +201,7 @@ impl Basis {
         let cofac = |r1: usize, c1: usize, r2: usize, c2: usize| {
             self.rows[r1][c1] * self.rows[r2][c2] - self.rows[r1][c2] * self.rows[r2][c1]
         };
-        let co = [
-            cofac(1, 1, 2, 2),
-            cofac(1, 2, 2, 0),
-            cofac(1, 0, 2, 1),
-        ];
+        let co = [cofac(1, 1, 2, 2), cofac(1, 2, 2, 0), cofac(1, 0, 2, 1)];
         let det = self.rows[0][0] * co[0] + self.rows[0][1] * co[1] + self.rows[0][2] * co[2];
         // Upstream release builds skip the MATH_CHECKS det == 0 guard;
         // det == 0 yields non-finite values here (documented parity).
@@ -340,8 +336,7 @@ impl Basis {
     /// Returns `true` when the basis is a pure rotation (Godot
     /// `is_rotation`).
     pub fn is_rotation(self) -> bool {
-        self.is_conformal()
-            && is_equal_approx_with_tol(self.determinant(), 1.0, UNIT_EPSILON)
+        self.is_conformal() && is_equal_approx_with_tol(self.determinant(), 1.0, UNIT_EPSILON)
     }
 
     /// Returns `true` when the matrix is symmetric (Godot
@@ -373,7 +368,7 @@ impl Basis {
             let el02_2 = self.rows[0].z * self.rows[0].z;
             let el12_2 = self.rows[1].z * self.rows[1].z;
             // Find the pivot element.
-            let (i, j) = if el01_2 > el02_2 {
+            let (i, j): (usize, usize) = if el01_2 > el02_2 {
                 if el12_2 > el01_2 {
                     (1, 2)
                 } else {
@@ -945,7 +940,7 @@ impl Basis {
     pub fn get_axis_angle(self) -> (Vector3, f32) {
         // Singularity path adapted from
         // https://www.euclideanspace.com/math/geometry/rotations/conversions/matrixToAngle/
-        let (mut x, mut y, mut z);
+        let (x, y, z);
         let symmetric = is_zero_approx(self.rows[0].y - self.rows[1].x)
             && is_zero_approx(self.rows[0].z - self.rows[2].x)
             && is_zero_approx(self.rows[1].z - self.rows[2].y);
@@ -1000,11 +995,10 @@ impl Basis {
         }
 
         // No singularities: handle normally.
-        let mut s = ((self.rows[2].y - self.rows[1].z)
-            * (self.rows[2].y - self.rows[1].z)
+        let mut s = ((self.rows[2].y - self.rows[1].z) * (self.rows[2].y - self.rows[1].z)
             + (self.rows[0].z - self.rows[2].x) * (self.rows[0].z - self.rows[2].x)
             + (self.rows[1].x - self.rows[0].y) * (self.rows[1].x - self.rows[0].y))
-        .sqrt();
+            .sqrt();
 
         if s.abs() < CMP_EPSILON {
             // Prevent divide by zero (should not happen for orthogonal
@@ -1017,9 +1011,7 @@ impl Basis {
         z = (self.rows[1].x - self.rows[0].y) / s;
 
         // acos clamps.
-        let angle = acos(
-            (self.rows[0].x + self.rows[1].y + self.rows[2].z - 1.0) / 2.0,
-        );
+        let angle = acos((self.rows[0].x + self.rows[1].y + self.rows[2].z - 1.0) / 2.0);
         (Vector3::new(x, y, z), angle)
     }
 
