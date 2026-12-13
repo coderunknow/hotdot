@@ -59,7 +59,7 @@
 | 47 | Modules: multiplayer/webrtc/websocket/enet | `modules/multiplayer*`, `webrtc`, `websocket`, `enet` | ~30k | `net-*` | post-9 | not-started | protocol tests | ENet crate exists; WebRTC Rust mature? **[UNKNOWN]** |
 | 48 | Modules: visual_shader, noise, csg, gridmap, tilemap, lightmapper | `modules/*` | ~60k | various | post-8 | not-started | feature tests | — |
 | 49 | C# / mono | `modules/mono/` (4.1 MB) | — | out-of-scope initially | deferred | not-started | — | ADR-005: C# support strategy (**[UNKNOWN]**: .NET hosting in Rust) |
-| 50 | Tests harness (doctest → Rust) | `tests/` (76,802 LOC) | — | `engine-tests` | 0.3+ | not-started | port incrementally per phase | parity = same assertions |
+| 50 | Tests harness (doctest → Rust) + benches | `tests/` (76,802 LOC) | — | `engine-tests` + colocated `crates/*/benches/` | 0.3+ | **in-progress** (Phase 0.5 bench harness delivered: criterion 0.7 Vector2 benches, `cargo bench --no-run` CI gate, master-push run vs cached baseline with `::notice::` time/change annotations; doctest port still not-started) | port incrementally per phase; criterion change bands per ADR-007 | parity = same assertions |
 | 51 | Build system (SCons → Cargo) | `SConstruct`+builders (4,789 py LOC) | — | Cargo workspace + `build.rs` | 0.3, ongoing | **in-progress** — **Phase 0.3 exit MET**: Rust CI green (fmt/clippy/test ×3 OS + prek) **and** SCons full matrix green on master (run `49081984410`, 20/20 ✅); Cargo workspace + measurement steps merged (PRs #2–#3) | CI dual-build | retire SCons at 11.4 |
 | 52 | Codegen (GLSL/SCU/interface headers) | `glsl_builders.py`, `scu_builders.py`, `make_interface_header.py` | ~1.6k py | `build.rs`/proc-macros | with 5.1, 0.3 | not-started | generated-output diffs | — |
 
