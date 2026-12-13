@@ -42,6 +42,8 @@ jobs:
             proj-export: true
             api-compat: true
             artifact: true
+            # Rust port baseline measurements (docs/rust-port/01-baseline.md).
+            baseline-measure: true
             # Validate godot-cpp compatibility on one arbitrary editor build.
             godot-cpp: true
             clangd-tidy: true
@@ -236,6 +238,40 @@ jobs:
         if: matrix.artifact
         with:
           name: ${{ matrix.cache-name }}
+
+      # Rust port baseline measurements (docs/rust-port/01-baseline.md, Phase 0.2).
+      # Job logs are unreachable from the restricted sandbox, so key numbers are
+      # emitted as ::notice:: annotations readable via api.github.com; build/test
+      # step durations are collected from the Actions job API. Steps stay
+      # additive and only run on explicitly flagged matrix entries.
+      - name: Baseline measurements (startup, RSS, size)
+        if: matrix.baseline-measure
+        run: |
+          set -euo pipefail
+          BIN="${{ matrix.bin }}"
+          echo "::notice::[baseline] binary_size_bytes=$(stat -c%s "$BIN") file=$BIN"
+          # Warmup run (not measured): populates $HOME/.godot caches.
+          /usr/bin/time -f '%e %M' -o /tmp/baseline_warmup.txt "$BIN" --headless --quit >/dev/null 2>&1
+          echo "warmup wall+maxrss: $(cat /tmp/baseline_warmup.txt)"
+          # Five measured headless startups (--headless --quit).
+          for i in 1 2 3 4 5; do
+            /usr/bin/time -f '%e %M' -o "/tmp/baseline_$i.txt" "$BIN" --headless --quit >/dev/null 2>&1
+            echo "run $i wall+maxrss: $(cat "/tmp/baseline_$i.txt")"
+          done
+          WALL_STATS=$(for i in 1 2 3 4 5; do awk '{print $1}' "/tmp/baseline_$i.txt"; done | awk '{a[NR]=$1; s+=$1; if (NR==1 || $1<mn) mn=$1; if (NR==1 || $1>mx) mx=$1} END {m=s/NR; for (i=1;i<=NR;i++) v+=(a[i]-m)^2; sd=(NR>1)?sqrt(v/(NR-1)):0; printf "mean=%.3f min=%.3f max=%.3f stdev=%.3f n=%d", m, mn, mx, sd, NR}')
+          RSS_MAX=$(for i in 1 2 3 4 5; do awk '{print $2}' "/tmp/baseline_$i.txt"; done | sort -n | tail -1)
+          echo "::notice::[baseline] startup_wall_s $WALL_STATS config=linuxbsd/editor/mono/ubuntu-24.04 (SCONS_FLAGS=dev_mode=yes module_text_server_fb_enabled=yes + module_mono_enabled=yes compiledb=yes)"
+          echo "::notice::[baseline] max_rss_kib=$RSS_MAX runs=5 config=linuxbsd/editor/mono/ubuntu-24.04"
+
+      - name: Baseline artifact sizes (stripped)
+        if: matrix.artifact
+        run: |
+          set -euo pipefail
+          for f in bin/godot.*; do
+            if [ -f "$f" ]; then
+              echo "::notice::[baseline] artifact_size_bytes=$(stat -c%s "$f") file=$f (stripped)"
+            fi
+          done
 
       - name: Unit tests
         run: |
