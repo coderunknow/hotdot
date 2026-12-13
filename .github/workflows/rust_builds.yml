@@ -49,6 +49,7 @@ jobs:
             echo "::error::$ann"
             exit "$status"
           fi
+        shell: bash
 
   rust-clippy:
     name: cargo clippy
@@ -71,6 +72,7 @@ jobs:
             echo "::error::$ann"
             exit "$status"
           fi
+        shell: bash
 
   rust-test:
     name: cargo test (${{ matrix.os }})
@@ -97,3 +99,4 @@ jobs:
             echo "::error::$ann"
             exit "$status"
           fi
+        shell: bash

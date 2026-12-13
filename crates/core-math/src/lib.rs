@@ -191,7 +191,10 @@ impl Vector2 {
     /// `Math::lerp`).
     #[inline]
     pub fn lerp(self, to: Self, weight: f32) -> Self {
-        Self::new(self.x + (to.x - self.x) * weight, self.y + (to.y - self.y) * weight)
+        Self::new(
+            self.x + (to.x - self.x) * weight,
+            self.y + (to.y - self.y) * weight,
+        )
     }
 
     /// Moves this vector toward `to` by the maximum distance `delta`,
@@ -680,8 +683,14 @@ mod tests {
 
     #[test]
     fn limit_length_behavior() {
-        assert_v2_approx(Vector2::new(0.5, 0.0).limit_length(1.0), Vector2::new(0.5, 0.0));
-        assert_v2_approx(Vector2::new(10.0, 0.0).limit_length(2.0), Vector2::new(2.0, 0.0));
+        assert_v2_approx(
+            Vector2::new(0.5, 0.0).limit_length(1.0),
+            Vector2::new(0.5, 0.0),
+        );
+        assert_v2_approx(
+            Vector2::new(10.0, 0.0).limit_length(2.0),
+            Vector2::new(2.0, 0.0),
+        );
         assert_eq!(Vector2::ZERO.limit_length(1.0), Vector2::ZERO);
     }
 
@@ -746,7 +755,10 @@ mod tests {
     #[test]
     fn rotate_and_orthogonal() {
         let v = Vector2::new(1.0, 0.0);
-        assert_v2_approx(v.rotate(core::f32::consts::FRAC_PI_2), Vector2::new(0.0, 1.0));
+        assert_v2_approx(
+            v.rotate(core::f32::consts::FRAC_PI_2),
+            Vector2::new(0.0, 1.0),
+        );
         let w = Vector2::new(1.0, 2.0);
         let o = w.orthogonal();
         assert_eq!(o, Vector2::new(2.0, -1.0));
@@ -755,7 +767,10 @@ mod tests {
 
     #[test]
     fn snapped_behavior() {
-        assert_v2_approx(Vector2::new(1.4, -1.6).snapped(1.0), Vector2::new(1.0, -2.0));
+        assert_v2_approx(
+            Vector2::new(1.4, -1.6).snapped(1.0),
+            Vector2::new(1.0, -2.0),
+        );
         assert_v2_approx(Vector2::new(0.3, 0.4).snapped(0.0), Vector2::new(0.3, 0.4));
         assert_v2_approx(Vector2::new(2.0, 3.0).snapped(0.5), Vector2::new(2.0, 3.0));
     }
@@ -800,7 +815,10 @@ mod tests {
         assert_eq!(3 * a, Vector2i::new(3, 6));
         assert_eq!(b / 2, Vector2i::new(1, 2));
         // Integer division truncates toward zero (C++ semantics).
-        assert_eq!(Vector2i::new(-7, 7) / Vector2i::new(2, -2), Vector2i::new(-3, -3));
+        assert_eq!(
+            Vector2i::new(-7, 7) / Vector2i::new(2, -2),
+            Vector2i::new(-3, -3)
+        );
         let mut v = Vector2i::new(1, 1);
         v += Vector2i::new(2, 3);
         assert_eq!(v, Vector2i::new(3, 4));
@@ -842,7 +860,10 @@ mod tests {
     #[test]
     fn vector2_conversions() {
         // Truncation toward zero on Vector2 -> Vector2i (C++ semantics).
-        assert_eq!(Vector2i::from(Vector2::new(1.9, -1.9)), Vector2i::new(1, -1));
+        assert_eq!(
+            Vector2i::from(Vector2::new(1.9, -1.9)),
+            Vector2i::new(1, -1)
+        );
         assert_eq!(Vector2i::from(Vector2::new(-0.5, 0.5)), Vector2i::new(0, 0));
         // Widening Vector2i -> Vector2.
         assert_eq!(Vector2::from(Vector2i::new(2, -3)), Vector2::new(2.0, -3.0));
