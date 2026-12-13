@@ -10,10 +10,10 @@
 2. **[DONE]** Baseline attempt + sandbox evidence → `01-baseline.md`,
    `evidence/sandbox-experiments.md`.
 3. **[DONE]** Feasibility + conflict statement → `02-feasibility.md`.
-4. **[NEXT — BLOCKING]** Record ADR-001 answer (user decision: **A** temporary
-   bridge vs **B** strict parallel) in `07-decisions.md`. Also collect answers
-   to ADR-002…007 when their phases approach; ADR-005 (C# scope) needed before
-   Phase 9.
+4. **[DONE 2026-12-13]** ADR-001 decided: **A — temporary isolated bridge**
+   (recorded in `07-decisions.md`). ADR-005 decided: **C# = explicit v1 scope
+   limitation**. Remaining ADR-002/003/004/006/007 are phase-gated — record
+   each when its phase approaches; never guess.
 5. **[NEXT]** Commit the docs set (single docs PR to `master` from this
    branch) — plan recorded in-repo as required.
 6. **[AFTER DECISION]** Phase 0 milestones in order (`03-roadmap.md`):
@@ -36,5 +36,7 @@
 - Branch `arena/eaf7944b-hotdot`, HEAD `f2547cf`, tree clean except
   `docs/rust-port/` (uncommitted).
 - Docs written: README, 00, 01, 02, 03, 04, 05, 06, 07, 08, 09, evidence.
-- All 52 matrix rows: `not-started`. Blocking: ADR-001.
+- All 52 matrix rows: `not-started`. Blocking ADR-001 **resolved (A)**;
+  ADR-005 resolved (v1-out = explicit C# limitation). Implementation may begin
+  at Phase 0 (`03-roadmap.md`).
 - Sandbox: cannot build C++ or Rust (see evidence). CI baseline not yet run.

@@ -81,6 +81,10 @@ Evidence of what integration requires (FACT):
 
 ## 4. THE ONE DECISION REQUESTED
 
+> **RESOLVED 2026-12-13: Option A chosen** (temporary isolated bridge).
+> Recorded in `07-decisions.md` ADR-001. The original request is retained
+> below for audit history.
+
 **ADR-001 — Incremental integration strategy (temporary FFI bridge vs strict parallel).**
 
 - **Option A — Temporary bridge (recommended):** during migration only, a thin,

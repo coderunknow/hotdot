@@ -8,7 +8,7 @@
 
 ## ADR-001 — Incremental integration strategy (BLOCKING — awaiting one decision)
 
-- **Status:** `proposed` — **one decision requested from the user**
+- **Status:** `decided` (2026-12-13) — **Option A** selected by the user.
   (full statement in `02-feasibility.md` §4).
 - **Context:** Migration requires Rust subsystems to interoperate with the
   C++ host while the C++ baseline stays buildable. The non-negotiable forbids
@@ -26,7 +26,11 @@
   deletion is an exit criterion (roadmap 11.5). Consequences if B: subsystem
   milestones that need the host (GDScript end-to-end, rendering) integrate
   later; roadmap Phase 4–7 ordering shifts toward full-chain vertical slices.
-- **Decision:** _pending_
+- **Decision (2026-12-13):** **A — temporary isolated bridge.** `crates/bridge/`
+  is permitted during migration only: feature-gated, audited, CI-gated (the
+  no-C++-FFI grep gate excepts only `crates/bridge/`), and its deletion is
+  roadmap exit criterion 11.5. The final engine contains no C++ and no FFI.
+  Implementation may begin (Phase 0).
 
 ---
 
@@ -69,16 +73,19 @@
 - **Recommendation:** (a) for parity; revisit (b) if velocity fails at Phase 8.
 - **Decision:** _pending_
 
-## ADR-005 — C# / mono support (proposed)
+## ADR-005 — C# / mono support (decided)
 
-- **Status:** `proposed` (decide before Phase 9).
+- **Status:** `decided` (2026-12-13) — **explicit v1 scope limitation**.
 - **Context:** `modules/mono/` (4.1 MB) hosts C# via .NET; disabled by default
   (`module_mono_enabled=yes`). Rust would need .NET hosting API bindings.
 - **Options:** (a) out of scope for v1 (GDScript + GDExtension first) — recorded
   as explicit scope limitation; (b) .NET hosting via mature bindings later.
 - **Recommendation:** (a) initially; parity gate applies to GDScript-first scope
   until decided otherwise. **Must be explicit — never silently dropped.**
-- **Decision:** _pending_
+- **Decision (2026-12-13):** **(a) — C#/Mono is an explicit v1 scope
+  limitation.** The parity gate covers GDScript + GDExtension + editor
+  workflows; C# is reported as a known limitation in every status report until
+  a re-decision before Phase 9. No .NET CI matrix for v1.
 
 ## ADR-006 — RenderingDevice backend approach (proposed)
 

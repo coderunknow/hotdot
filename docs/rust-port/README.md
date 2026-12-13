@@ -48,15 +48,17 @@
 - **Roadmap:** dependency-ordered, PR-sized, with exit criteria. See `03-roadmap.md`.
 - **Product code:** **none edited** (plan-only turn, per task). No `Cargo.toml`,
   no `src/*.rs`, no SCons changes. C++ baseline untouched and buildable (in CI).
-- **Blocking decision:** ONE decision required before implementation — incremental
-  integration strategy (temporary FFI bridge vs strict parallel). See `07-decisions.md`
-  and the `ask_user` prompt. **Do not start implementation until decided.**
+- **Blocking decision:** **RESOLVED 2026-12-13 — ADR-001 = Option A**
+  (temporary isolated bridge, feature-gated, deleted at cutover; final engine
+  has zero C++/FFI). ADR-005 = C# explicit v1 scope limitation. Both recorded
+  in `07-decisions.md`. **Implementation may begin (Phase 0, `03-roadmap.md`).**
 
 ## Resume checklist
 
 1. Read this README + `09-next-actions.md` + `07-decisions.md`.
 2. `git status`, `git log --oneline -5`, confirm branch `arena/eaf7944b-hotdot`.
 3. Check whether the blocking decision has been recorded in `07-decisions.md`.
-4. If not decided, ask the one decision (do not proceed to product code).
+4. Decisions recorded (ADR-001=A, ADR-005=v1-out) — proceed to Phase 0;
+   ask again only for a new decision that changes a non-negotiable requirement.
 5. If decided, follow `03-roadmap.md` Phase 0 milestones in order; update
    `04-port-matrix.md`, `07-decisions.md`, `09-next-actions.md` every PR.
