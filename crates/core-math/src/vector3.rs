@@ -3,7 +3,9 @@
 //! Deferred pending source audit (documented in `lib.rs`): `slerp`,
 //! `cubic_interpolate*`, `outer` (needs `Basis`), octahedral encodings,
 //! `project`/`refract`, `is_*_approx` helpers.
-use core::ops::{Add, AddAssign, Div, DivAssign, Index, Mul, MulAssign, Neg, Sub, SubAssign};
+use core::ops::{
+    Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub, SubAssign,
+};
 
 /// 3D vector using 32-bit floating-point coordinates (Godot `Vector3`).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -239,12 +241,43 @@ impl Vector3 {
         self.x == 0.0 && self.y == 0.0 && self.z == 0.0
     }
 
+    /// Returns any vector perpendicular to `self` (Godot
+    /// `Vector3::get_any_perpendicular`): crosses with `RIGHT` or `UP`,
+    /// whichever has the greater angle to this vector; a zero vector
+    /// yields zero (upstream `ERR_FAIL` behavior).
+    #[inline]
+    pub fn get_any_perpendicular(self) -> Self {
+        if self.is_zero_approx() {
+            return Self::ZERO;
+        }
+        let ref_vec = if self.x.abs() <= self.y.abs() && self.x.abs() <= self.z.abs() {
+            Self::RIGHT
+        } else {
+            Self::UP
+        };
+        self.cross(ref_vec).normalized()
+    }
+
     /// Componentwise approximate equality (Godot `Vector3::is_equal_approx`).
     #[inline]
     pub fn is_equal_approx(self, other: Self) -> bool {
         crate::math::is_equal_approx(self.x, other.x)
             && crate::math::is_equal_approx(self.y, other.y)
             && crate::math::is_equal_approx(self.z, other.z)
+    }
+
+    /// Returns `true` when the vector is unit length within
+    /// `UNIT_EPSILON` (Godot `Vector3::is_normalized`).
+    #[inline]
+    pub fn is_normalized(self) -> bool {
+        // Uses length_squared like upstream to stay more stringent.
+        crate::math::is_equal_approx_with_tol(self.length_squared(), 1.0, crate::math::UNIT_EPSILON)
+    }
+
+    /// Returns the componentwise reciprocal (Godot `Vector3::inverse`).
+    #[inline]
+    pub fn inverse(self) -> Self {
+        Self::new(1.0 / self.x, 1.0 / self.y, 1.0 / self.z)
     }
 
     /// Componentwise exact equality with NaN equal to NaN (Godot
@@ -398,6 +431,18 @@ impl Index<usize> for Vector3 {
             0 => &self.x,
             1 => &self.y,
             2 => &self.z,
+            _ => panic!("Vector3 index out of bounds: {index}"),
+        }
+    }
+}
+
+impl IndexMut<usize> for Vector3 {
+    #[inline]
+    fn index_mut(&mut self, index: usize) -> &mut f32 {
+        match index {
+            0 => &mut self.x,
+            1 => &mut self.y,
+            2 => &mut self.z,
             _ => panic!("Vector3 index out of bounds: {index}"),
         }
     }

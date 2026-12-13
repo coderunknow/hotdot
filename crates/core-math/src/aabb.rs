@@ -260,6 +260,28 @@ impl AABB {
             self.size + Vector3::new(amount * 2.0, amount * 2.0, amount * 2.0),
         )
     }
+
+    /// Expands the box to contain `point` if necessary (Godot
+    /// `AABB.expand_to`). Upstream's negative-size `MATH_CHECKS`
+    /// warning is skipped in release builds and here.
+    pub fn expand_to(&mut self, point: Vector3) {
+        let begin = self.position;
+        let end = self.position + self.size;
+
+        let begin = Vector3::new(
+            if point.x < begin.x { point.x } else { begin.x },
+            if point.y < begin.y { point.y } else { begin.y },
+            if point.z < begin.z { point.z } else { begin.z },
+        );
+        let end = Vector3::new(
+            if point.x > end.x { point.x } else { end.x },
+            if point.y > end.y { point.y } else { end.y },
+            if point.z > end.z { point.z } else { end.z },
+        );
+
+        self.position = begin;
+        self.size = end - begin;
+    }
 }
 
 #[cfg(test)]

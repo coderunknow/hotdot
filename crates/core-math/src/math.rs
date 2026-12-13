@@ -9,6 +9,13 @@ use core::f32::consts::{PI, TAU};
 /// Godot's float comparison epsilon (`CMP_EPSILON`, `math_defs.h`).
 pub const CMP_EPSILON: f32 = 0.00001;
 
+/// Unit-size tolerance (`UNIT_EPSILON`, `math_defs.h`; default build,
+/// no `PRECISE_MATH_CHECKS`).
+pub const UNIT_EPSILON: f32 = 0.001;
+
+/// `1 / sqrt(2)` (Godot `Math::SQRT12`).
+pub const SQRT12: f32 = 0.70710678118654752440;
+
 /// Approximate float equality (Godot `Math::is_equal_approx(a, b)`):
 /// exact equality first (handles infinities), otherwise
 /// `|a - b| < max(CMP_EPSILON * |a|, CMP_EPSILON)`.
@@ -177,6 +184,98 @@ pub fn fposmod(x: f32, y: f32) -> f32 {
         r += y;
     }
     r
+}
+
+/// Euler rotation orders (Godot `EulerOrder`, `math_defs.h`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum EulerOrder {
+    /// XYZ convention.
+    XYZ,
+    /// XZY convention.
+    XZY,
+    /// YXZ convention (Godot's default order).
+    YXZ,
+    /// YZX convention.
+    YZX,
+    /// ZXY convention.
+    ZXY,
+    /// ZYX convention.
+    ZYX,
+}
+
+/// Godot `SIGN()` for floats: `-1`, `0`, or `+1`.
+#[inline]
+pub fn signf(v: f32) -> f32 {
+    if v < 0.0 {
+        -1.0
+    } else if v > 0.0 {
+        1.0
+    } else {
+        0.0
+    }
+}
+
+/// Godot `Math::asin` — always clamps to `[-π/2, π/2]`.
+#[inline]
+pub fn asin(x: f32) -> f32 {
+    if x < -1.0 {
+        -core::f32::consts::FRAC_PI_2
+    } else if x > 1.0 {
+        core::f32::consts::FRAC_PI_2
+    } else {
+        x.asin()
+    }
+}
+
+/// Godot `Math::acos` — always clamps to `[0, π]`.
+#[inline]
+pub fn acos(x: f32) -> f32 {
+    if x < -1.0 {
+        core::f32::consts::PI
+    } else if x > 1.0 {
+        0.0
+    } else {
+        x.acos()
+    }
+}
+
+/// `CMP_EPSILON * CMP_EPSILON` (Godot `CMP_EPSILON2`).
+pub const CMP_EPSILON2: f32 = CMP_EPSILON * CMP_EPSILON;
+
+/// Godot `Math::cubic_interpolate_in_time` (Barry-Goldman method).
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn cubic_interpolate_in_time(
+    from: f32,
+    to: f32,
+    pre: f32,
+    post: f32,
+    weight: f32,
+    to_t: f32,
+    pre_t: f32,
+    post_t: f32,
+) -> f32 {
+    let t = lerp(0.0, to_t, weight);
+    let w_a1 = if pre_t == 0.0 { 0.0 } else { (t - pre_t) / -pre_t };
+    let a1 = lerp(pre, from, w_a1);
+    let w_a2 = if to_t == 0.0 { 0.5 } else { t / to_t };
+    let a2 = lerp(from, to, w_a2);
+    let w_a3 = if post_t - to_t == 0.0 {
+        1.0
+    } else {
+        (t - to_t) / (post_t - to_t)
+    };
+    let a3 = lerp(to, post, w_a3);
+    let w_b1 = if to_t - pre_t == 0.0 {
+        0.0
+    } else {
+        (t - pre_t) / (to_t - pre_t)
+    };
+    let b1 = lerp(a1, a2, w_b1);
+    let w_b2 = if post_t == 0.0 { 1.0 } else { t / post_t };
+    let b2 = lerp(a2, a3, w_b2);
+    let w_final = if to_t == 0.0 { 0.5 } else { t / to_t };
+    lerp(b1, b2, w_final)
 }
 
 #[cfg(test)]
