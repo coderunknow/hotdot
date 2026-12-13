@@ -199,11 +199,12 @@ impl AABB {
                 1 => a.position.y,
                 _ => a.position.z,
             };
-            let hi = lo + match axis {
-                0 => a.size.x,
-                1 => a.size.y,
-                _ => a.size.z,
-            };
+            let hi = lo
+                + match axis {
+                    0 => a.size.x,
+                    1 => a.size.y,
+                    _ => a.size.z,
+                };
             if d.abs() < 1e-9 {
                 // Parallel to this slab: reject if outside it.
                 if start < lo || start > hi {
@@ -341,13 +342,8 @@ mod tests {
         let far = AABB::new(Vector3::new(100.0, 0.0, 0.0), Vector3::ONE);
         assert_eq!(a.intersection(far), AABB::default());
         let m = a.merge(b);
-        assert_eq!(
-            m,
-            AABB::new(Vector3::ZERO, Vector3::new(15.0, 15.0, 15.0))
-        );
-        assert!(
-            a.encloses(AABB::new(Vector3::ONE, Vector3::new(2.0, 2.0, 2.0)))
-        );
+        assert_eq!(m, AABB::new(Vector3::ZERO, Vector3::new(15.0, 15.0, 15.0)));
+        assert!(a.encloses(AABB::new(Vector3::ONE, Vector3::new(2.0, 2.0, 2.0))));
         assert!(!a.encloses(b));
         assert!(a.encloses(a));
     }
@@ -362,32 +358,20 @@ mod tests {
         let far = Plane::from_normal_point(Vector3::UP, Vector3::new(0.0, 10.0, 0.0));
         assert!(!b.intersects_plane(far));
         // Segment through the box.
-        assert!(
-            b.intersects_segment(Vector3::new(-5.0, 0.0, 0.0), Vector3::new(5.0, 0.0, 0.0))
-        );
+        assert!(b.intersects_segment(Vector3::new(-5.0, 0.0, 0.0), Vector3::new(5.0, 0.0, 0.0)));
         // Segment missing the box.
-        assert!(
-            !b.intersects_segment(Vector3::new(-5.0, 5.0, 0.0), Vector3::new(5.0, 5.0, 0.0))
-        );
+        assert!(!b.intersects_segment(Vector3::new(-5.0, 5.0, 0.0), Vector3::new(5.0, 5.0, 0.0)));
         // Degenerate segment (point) inside / outside.
         assert!(b.intersects_segment(Vector3::ZERO, Vector3::ZERO));
-        assert!(
-            !b.intersects_segment(Vector3::new(5.0, 5.0, 5.0), Vector3::new(5.0, 5.0, 5.0))
-        );
+        assert!(!b.intersects_segment(Vector3::new(5.0, 5.0, 5.0), Vector3::new(5.0, 5.0, 5.0)));
     }
 
     #[test]
     fn support_and_grow() {
         let b = AABB::new(Vector3::new(1.0, 2.0, 3.0), Vector3::new(4.0, 5.0, 6.0));
         assert_eq!(b.get_support(Vector3::ONE), Vector3::new(5.0, 7.0, 9.0));
-        assert_eq!(
-            b.get_support(-Vector3::ONE),
-            Vector3::new(1.0, 2.0, 3.0)
-        );
-        assert_eq!(
-            b.get_support(Vector3::RIGHT),
-            Vector3::new(5.0, 7.0, 9.0)
-        );
+        assert_eq!(b.get_support(-Vector3::ONE), Vector3::new(1.0, 2.0, 3.0));
+        assert_eq!(b.get_support(Vector3::RIGHT), Vector3::new(5.0, 7.0, 9.0));
         let g = b.grow(1.0);
         assert_eq!(
             g,

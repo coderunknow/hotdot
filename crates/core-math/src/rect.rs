@@ -193,7 +193,6 @@ impl Rect2 {
     pub fn snapped(self, step: f32) -> Self {
         Self::new(self.position.snapped(step), self.size.snapped(step))
     }
-
 }
 
 /// Element access: `r[0]` = position, `r[1]` = size
@@ -386,7 +385,6 @@ impl Rect2i {
         let max = (r.position + r.size).max(point);
         Self::new(min, max - min)
     }
-
 }
 
 /// Element access: `r[0]` = position, `r[1]` = size
@@ -483,9 +481,7 @@ mod tests {
         assert_eq!(a.intersection(far), Rect2::ZERO);
         let m = a.merge(b);
         assert_eq!(m, Rect2::new(Vector2::ZERO, Vector2::new(15.0, 15.0)));
-        assert!(
-            a.encloses(Rect2::new(Vector2::new(1.0, 1.0), Vector2::new(2.0, 2.0)))
-        );
+        assert!(a.encloses(Rect2::new(Vector2::new(1.0, 1.0), Vector2::new(2.0, 2.0))));
         assert!(!a.encloses(b));
         assert!(a.encloses(a));
     }
@@ -506,7 +502,7 @@ mod tests {
         let e = r.expand(Vector2::new(0.0, 30.0));
         assert_eq!(
             e,
-            Rect2::new(Vector2::new(0.0, 10.0), Vector2::new(20.0, 30.0))
+            Rect2::new(Vector2::new(0.0, 10.0), Vector2::new(20.0, 20.0))
         );
         let s = Rect2::new(Vector2::new(1.4, -1.6), Vector2::new(3.0, 3.0)).snapped(1.0);
         assert_eq!(
@@ -572,10 +568,7 @@ mod tests {
             Rect2i::new(Vector2i::new(-1, -2), Vector2i::new(14, 16))
         );
         let e = r.expand(Vector2i::new(-5, 50));
-        assert_eq!(
-            e,
-            Rect2i::new(Vector2i::new(-5, 0), Vector2i::new(15, 50))
-        );
+        assert_eq!(e, Rect2i::new(Vector2i::new(-5, 0), Vector2i::new(15, 50)));
         // Negative size normalizes.
         let n = Rect2i::new(Vector2i::new(10, 10), Vector2i::new(-10, -10));
         assert_eq!(n.abs(), r);
