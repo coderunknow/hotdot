@@ -707,6 +707,85 @@ impl Vector2i {
     pub fn sign(self) -> Self {
         Self::new(self.x.signum(), self.y.signum())
     }
+    /// Component-wise minimum against a scalar (Godot `Vector2i.mini`).
+    #[inline]
+    pub fn mini(self, scalar: i32) -> Self {
+        Self::new(self.x.min(scalar), self.y.min(scalar))
+    }
+
+    /// Component-wise maximum against a scalar (Godot `Vector2i.maxi`).
+    #[inline]
+    pub fn maxi(self, scalar: i32) -> Self {
+        Self::new(self.x.max(scalar), self.y.max(scalar))
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector2i.clamp`).
+    #[inline]
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        Self::new(self.x.clamp(min.x, max.x), self.y.clamp(min.y, max.y))
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector2i.clampi`).
+    #[inline]
+    pub fn clampi(self, min: i32, max: i32) -> Self {
+        Self::new(self.x.clamp(min, max), self.y.clamp(min, max))
+    }
+
+    /// Returns this vector snapped to a multiple of `step` per component;
+    /// components are unchanged when `step == 0` (Godot `Vector2i.snapped`,
+    /// `Math::snapped(double)` narrowed back to `int32`).
+    #[inline]
+    pub fn snapped(self, step: Self) -> Self {
+        Self::new(snap_i(self.x, step.x), snap_i(self.y, step.y))
+    }
+
+    /// Returns this vector snapped to a multiple of the scalar `step`
+    /// (Godot `Vector2i.snappedi`).
+    #[inline]
+    pub fn snappedi(self, step: i32) -> Self {
+        Self::new(snap_i(self.x, step), snap_i(self.y, step))
+    }
+
+    /// Index of the smallest component (Godot `Vector2i.min_axis_index`;
+    /// `Axis` discriminant: `AXIS_X = 0`, `AXIS_Y = 1`).
+    #[inline]
+    pub fn min_axis_index(self) -> usize {
+        if self.x < self.y {
+            0
+        } else {
+            1
+        }
+    }
+
+    /// Index of the largest component (Godot `Vector2i.max_axis_index`;
+    /// `Axis` discriminant as [`min_axis_index`](Self::min_axis_index)).
+    #[inline]
+    pub fn max_axis_index(self) -> usize {
+        if self.x < self.y {
+            1
+        } else {
+            0
+        }
+    }
+
+    /// Squared distance to `to` as `i64` (Godot `Vector2i.distance_squared_to`).
+    #[inline]
+    pub fn distance_squared_to(self, to: Self) -> i64 {
+        (to - self).length_squared()
+    }
+}
+
+/// Mirrors `Math::snapped(double)` with the `int32` narrowing Godot's
+/// `VectorNi::snapped` performs (floor to nearest multiple, unchanged
+/// when `step == 0`).
+fn snap_i(value: i32, step: i32) -> i32 {
+    if step != 0 {
+        (((value as f64 / step as f64) + 0.5).floor() * step as f64) as i32
+    } else {
+        value
+    }
 }
 
 impl Add for Vector2i {
@@ -838,6 +917,34 @@ mod tests {
     use super::*;
 
     const EPS: f32 = 1e-6;
+
+    #[test]
+    fn integer_ops() {
+        let v = Vector2i::new(3, -4);
+        assert_eq!(
+            v.clamp(Vector2i::ZERO, Vector2i::ONE),
+            Vector2i::new(1, 0)
+        );
+        assert_eq!(v.clampi(0, 2), Vector2i::new(2, 0));
+        assert_eq!(v.mini(0), Vector2i::new(0, -4));
+        assert_eq!(v.maxi(0), Vector2i::new(3, 0));
+        // Snapped: nearest multiple (Math::snapped(double) narrowing).
+        assert_eq!(Vector2i::new(3, -3).snappedi(2), Vector2i::new(4, -2));
+        assert_eq!(
+            Vector2i::new(3, 7).snapped(Vector2i::new(2, 3)),
+            Vector2i::new(4, 6)
+        );
+        // Step 0 → unchanged.
+        assert_eq!(v.snappedi(0), v);
+        // Axis ties: equal components pick AXIS_Y for min, AXIS_X for max.
+        let t = Vector2i::new(2, 2);
+        assert_eq!(t.min_axis_index(), 1);
+        assert_eq!(t.max_axis_index(), 0);
+        assert_eq!(v.min_axis_index(), 1); // -4 < 3 → Y
+        assert_eq!(v.max_axis_index(), 0); // 3 → X
+        assert_eq!(v.distance_squared_to(Vector2i::ZERO), 25i64);
+    }
+
 
     fn assert_f32_approx(actual: f32, expected: f32) {
         assert!(

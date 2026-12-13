@@ -700,6 +700,119 @@ impl Vector4i {
             self.w.signum(),
         )
     }
+    /// Component-wise minimum against a scalar (Godot `Vector4i.mini`).
+    #[inline]
+    pub fn mini(self, scalar: i32) -> Self {
+        Self::new(self.x.min(scalar), self.y.min(scalar), self.z.min(scalar), self.w.min(scalar))
+    }
+
+    /// Component-wise maximum against a scalar (Godot `Vector4i.maxi`).
+    #[inline]
+    pub fn maxi(self, scalar: i32) -> Self {
+        Self::new(self.x.max(scalar), self.y.max(scalar), self.z.max(scalar), self.w.max(scalar))
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector4i.clamp`).
+    #[inline]
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        Self::new(
+            self.x.clamp(min.x, max.x),
+            self.y.clamp(min.y, max.y),
+            self.z.clamp(min.z, max.z),
+            self.w.clamp(min.w, max.w),
+        )
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector4i.clampi`).
+    #[inline]
+    pub fn clampi(self, min: i32, max: i32) -> Self {
+        Self::new(
+            self.x.clamp(min, max),
+            self.y.clamp(min, max),
+            self.z.clamp(min, max),
+            self.w.clamp(min, max),
+        )
+    }
+
+    /// Returns this vector snapped to a multiple of `step` per component;
+    /// components are unchanged when `step == 0` (Godot `Vector4i.snapped`,
+    /// `Math::snapped(double)` narrowed back to `int32`).
+    #[inline]
+    pub fn snapped(self, step: Self) -> Self {
+        Self::new(
+            snap_i(self.x, step.x),
+            snap_i(self.y, step.y),
+            snap_i(self.z, step.z),
+            snap_i(self.w, step.w),
+        )
+    }
+
+    /// Returns this vector snapped to a multiple of the scalar `step`
+    /// (Godot `Vector4i.snappedi`).
+    #[inline]
+    pub fn snappedi(self, step: i32) -> Self {
+        Self::new(
+            snap_i(self.x, step),
+            snap_i(self.y, step),
+            snap_i(self.z, step),
+            snap_i(self.w, step),
+        )
+    }
+
+    /// Index of the smallest component (Godot `Vector4i.min_axis_index`;
+    /// upstream loop with `<=` — ties pick the LATER axis).
+    pub fn min_axis_index(self) -> usize {
+        let mut min_index = 0usize;
+        let mut min_value = self.x;
+        for i in 1..4 {
+            let v = self[i];
+            if v <= min_value {
+                min_index = i;
+                min_value = v;
+            }
+        }
+        min_index
+    }
+
+    /// Index of the largest component (Godot `Vector4i.max_axis_index`;
+    /// upstream loop with `>` — ties pick the EARLIER axis).
+    pub fn max_axis_index(self) -> usize {
+        let mut max_index = 0usize;
+        let mut max_value = self.x;
+        for i in 1..4 {
+            let v = self[i];
+            if v > max_value {
+                max_index = i;
+                max_value = v;
+            }
+        }
+        max_index
+    }
+
+    /// Squared distance to `to` as `i64` (Godot `Vector4i.distance_squared_to`).
+    #[inline]
+    pub fn distance_squared_to(self, to: Self) -> i64 {
+        (to - self).length_squared()
+    }
+
+    /// Sets all components to `0` (Godot `Vector4i.zero`).
+    #[inline]
+    pub fn zero(&mut self) {
+        *self = Self::ZERO;
+    }
+}
+
+/// Mirrors `Math::snapped(double)` with the `int32` narrowing Godot's
+/// `VectorNi::snapped` performs (floor to nearest multiple, unchanged
+/// when `step == 0`).
+fn snap_i(value: i32, step: i32) -> i32 {
+    if step != 0 {
+        (((value as f64 / step as f64) + 0.5).floor() * step as f64) as i32
+    } else {
+        value
+    }
 }
 
 impl Add for Vector4i {
@@ -852,6 +965,32 @@ mod tests {
     use super::*;
 
     const EPS: f32 = 1e-6;
+
+    #[test]
+    fn integer_ops() {
+        let v = Vector4i::new(3, -4, 1, 0);
+        assert_eq!(
+            v.clamp(Vector4i::ZERO, Vector4i::ONE),
+            Vector4i::new(1, 0, 1, 0)
+        );
+        assert_eq!(v.mini(0), Vector4i::new(0, -4, 0, 0));
+        assert_eq!(v.maxi(0), Vector4i::new(3, 0, 1, 0));
+        assert_eq!(
+            Vector4i::new(3, 3, 3, 3).snappedi(2),
+            Vector4i::new(4, 4, 4, 4)
+        );
+        // Loop ties: min (`<=`) picks the LATER axis, max (`>`) the EARLIER.
+        let t = Vector4i::ONE;
+        assert_eq!(t.min_axis_index(), 3);
+        assert_eq!(t.max_axis_index(), 0);
+        assert_eq!(v.min_axis_index(), 1); // -4 → Y
+        assert_eq!(v.max_axis_index(), 0); // 3 → X
+        let mut z = v;
+        z.zero();
+        assert_eq!(z, Vector4i::ZERO);
+        assert_eq!(v.distance_squared_to(Vector4i::ZERO), 26i64);
+    }
+
 
     fn assert_f32_approx(actual: f32, expected: f32) {
         assert!(

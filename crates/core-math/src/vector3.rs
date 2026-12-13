@@ -899,6 +899,107 @@ impl Vector3i {
     pub fn sign(self) -> Self {
         Self::new(self.x.signum(), self.y.signum(), self.z.signum())
     }
+    /// Component-wise minimum against a scalar (Godot `Vector3i.mini`).
+    #[inline]
+    pub fn mini(self, scalar: i32) -> Self {
+        Self::new(self.x.min(scalar), self.y.min(scalar), self.z.min(scalar))
+    }
+
+    /// Component-wise maximum against a scalar (Godot `Vector3i.maxi`).
+    #[inline]
+    pub fn maxi(self, scalar: i32) -> Self {
+        Self::new(self.x.max(scalar), self.y.max(scalar), self.z.max(scalar))
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector3i.clamp`).
+    #[inline]
+    pub fn clamp(self, min: Self, max: Self) -> Self {
+        Self::new(
+            self.x.clamp(min.x, max.x),
+            self.y.clamp(min.y, max.y),
+            self.z.clamp(min.z, max.z),
+        )
+    }
+
+    /// Returns this vector with each component clamped to `[min, max]`
+    /// (Godot `Vector3i.clampi`).
+    #[inline]
+    pub fn clampi(self, min: i32, max: i32) -> Self {
+        Self::new(self.x.clamp(min, max), self.y.clamp(min, max), self.z.clamp(min, max))
+    }
+
+    /// Returns this vector snapped to a multiple of `step` per component;
+    /// components are unchanged when `step == 0` (Godot `Vector3i.snapped`,
+    /// `Math::snapped(double)` narrowed back to `int32`).
+    #[inline]
+    pub fn snapped(self, step: Self) -> Self {
+        Self::new(snap_i(self.x, step.x), snap_i(self.y, step.y), snap_i(self.z, step.z))
+    }
+
+    /// Returns this vector snapped to a multiple of the scalar `step`
+    /// (Godot `Vector3i.snappedi`).
+    #[inline]
+    pub fn snappedi(self, step: i32) -> Self {
+        Self::new(snap_i(self.x, step), snap_i(self.y, step), snap_i(self.z, step))
+    }
+
+    /// Index of the smallest component (Godot `Vector3i.min_axis_index`;
+    /// nested `Axis` ternaries — ties resolve exactly as upstream).
+    #[inline]
+    pub fn min_axis_index(self) -> usize {
+        if self.x < self.y {
+            if self.x < self.z {
+                0
+            } else {
+                2
+            }
+        } else if self.y < self.z {
+            1
+        } else {
+            2
+        }
+    }
+
+    /// Index of the largest component (Godot `Vector3i.max_axis_index`;
+    /// nested `Axis` ternaries — ties resolve exactly as upstream).
+    #[inline]
+    pub fn max_axis_index(self) -> usize {
+        if self.x < self.y {
+            if self.y < self.z {
+                2
+            } else {
+                1
+            }
+        } else if self.x < self.z {
+            2
+        } else {
+            0
+        }
+    }
+
+    /// Squared distance to `to` as `i64` (Godot `Vector3i.distance_squared_to`).
+    #[inline]
+    pub fn distance_squared_to(self, to: Self) -> i64 {
+        (to - self).length_squared()
+    }
+
+    /// Sets all components to `0` (Godot `Vector3i.zero`).
+    #[inline]
+    pub fn zero(&mut self) {
+        *self = Self::ZERO;
+    }
+}
+
+/// Mirrors `Math::snapped(double)` with the `int32` narrowing Godot's
+/// `VectorNi::snapped` performs (floor to nearest multiple, unchanged
+/// when `step == 0`).
+fn snap_i(value: i32, step: i32) -> i32 {
+    if step != 0 {
+        (((value as f64 / step as f64) + 0.5).floor() * step as f64) as i32
+    } else {
+        value
+    }
 }
 
 impl Add for Vector3i {
@@ -1030,6 +1131,29 @@ mod tests {
     use super::*;
 
     const EPS: f32 = 1e-6;
+
+    #[test]
+    fn integer_ops() {
+        let v = Vector3i::new(3, -4, 1);
+        assert_eq!(v.clampi(-2, 2), Vector3i::new(2, -2, 1));
+        assert_eq!(v.mini(0), Vector3i::new(0, -4, 0));
+        assert_eq!(v.maxi(0), Vector3i::new(3, 0, 1));
+        assert_eq!(
+            Vector3i::new(3, 3, 3).snappedi(2),
+            Vector3i::new(4, 4, 4)
+        );
+        // Nested ternary ties: all-equal → min picks Z, max picks X.
+        let t = Vector3i::ONE;
+        assert_eq!(t.min_axis_index(), 2);
+        assert_eq!(t.max_axis_index(), 0);
+        assert_eq!(v.min_axis_index(), 1); // -4 smallest → Y
+        assert_eq!(v.max_axis_index(), 0); // 3 → X
+        let mut z = v;
+        z.zero();
+        assert_eq!(z, Vector3i::ZERO);
+        assert_eq!(v.distance_squared_to(Vector3i::ZERO), 26i64);
+    }
+
 
     fn assert_f32_approx(actual: f32, expected: f32) {
         assert!(

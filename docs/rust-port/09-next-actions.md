@@ -62,11 +62,13 @@
     `arena/8eeac7dd-hotdot`); it stays **open and unmerged** until every
     phase is complete — CI green validates each increment.
 12. **[Phase 1.1 geometry — delivered, in this PR]** `Rect2`/`Rect2i`,
-    `AABB`, `Plane` (`rect.rs`, `aabb.rs`, `plane.rs`): strict
-    `intersects`, half-open `has_point`, `AABB::EMPTY`, plane equation
-    `n·x = d`, `CMP_EPSILON` segment/ray tests, value-semantics mirrors of
-    Godot's mutating APIs. Deferred pending differential validation:
-    exact negative-size edge behavior, segment/plane boundary cases.
+    `AABB`, `Plane` (`rect.rs`, `aabb.rs`, `plane.rs`): raw `intersects`
+    (+ `AABB.intersects_inclusive`), Rect2 half-open vs AABB closed
+    `has_point`, plane equation `n·x = d`, `CMP_EPSILON` segment/ray
+    tests, value-semantics mirrors of Godot's mutating APIs (no
+    `AABB::EMPTY`/`Rect2::ZERO` constants — verified absent upstream).
+    Deferred pending differential validation: exact negative-size edge
+    behavior, segment/plane boundary cases.
     Next: **Phase 1.1 transforms** (`Transform2D`/`Quaternion`/`Basis`/
     `Transform3D`/`Projection`/`Color`), then Phase 1.2 math utils.
 13. **[Phase 1.1 transforms (part 1) + 1.2 start — delivered, in this

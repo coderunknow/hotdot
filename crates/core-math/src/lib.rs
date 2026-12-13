@@ -40,14 +40,15 @@ pub use basis::Basis;
 pub use color::Color;
 pub use math::{
     acos, angle_difference, asin, ceil, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
-    floor, fmod, fposmod, inverse_lerp, is_equal_approx, is_equal_approx_with_tol, is_finite,
-    is_same, is_zero_approx, lerp, lerp_angle, posmod_i64, pow, rad_to_deg, remap, round, signf,
-    smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
+    floor, fmod, fposmod, fposmodp, inverse_lerp, is_equal_approx, is_equal_approx_with_tol,
+    is_finite, is_same, is_zero_approx, lerp, lerp_angle, posmod_i64, pow, rad_to_deg, remap, round,
+    signf, smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12,
+    UNIT_EPSILON,
 };
 pub use plane::Plane;
 pub use projection::{Planes, Projection};
 pub use quaternion::Quaternion;
-pub use rect::{Rect2, Rect2i};
+pub use rect::{Rect2, Rect2i, Side};
 pub use transform2d::Transform2D;
 pub use transform3d::Transform3D;
 pub use vector2::{Vector2, Vector2i};

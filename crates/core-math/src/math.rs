@@ -186,6 +186,19 @@ pub fn fposmod(x: f32, y: f32) -> f32 {
     r
 }
 
+/// Positive modulo for floats — always adds `y` when the remainder is
+/// negative (Godot `Math::fposmodp`, used by `AABB.quantize`; differs
+/// from [`fposmod`] for negative divisors).
+#[inline]
+pub fn fposmodp(x: f32, y: f32) -> f32 {
+    let mut r = x % y;
+    if r < 0.0 {
+        r += y;
+    }
+    // Upstream adds a signed zero to avoid returning `-0.0`.
+    r + 0.0
+}
+
 /// Euler rotation orders (Godot `EulerOrder`, `math_defs.h`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EulerOrder {
