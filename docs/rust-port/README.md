@@ -39,19 +39,22 @@
 ## Current status (2026-12-13)
 
 - **Audit:** complete (source-grounded, see `00-audit.md`).
-- **Baseline:** procedure defined; sandbox build **attempted and failed** (missing
-  `pkg-config` + system deps, no Rust toolchain, 2 CPU / 3.8 GiB RAM). No baseline
-  numbers claimed. CI baseline procedure defined in `01-baseline.md`.
+- **Baseline:** **MEASURED** — startup mean 0.484 s (stdev 0.049, n=5) with a
+  cross-run sample 0.426 s, max RSS ≈229,972 KiB, stripped binary sizes, and
+  cold-cache build/test wall times for all 20 CI jobs; full matrix 20/20 green
+  (run `49081984410`). Every number cites a run/job in `01-baseline.md` §4.
+  FPS/physics/memory benchmarks still pending bench harness (roadmap 0.5).
+- **Phases 0.1–0.4 of the roadmap are complete** (plan, baseline, workspace,
+  toolchain resolution). **0.5 (bench harness) and Phase 1 are next** — see
+  `09-next-actions.md`.
 - **Feasibility:** full parity is **technically feasible as a multi-phase program**
   but **not realistically achievable in a single session/sandbox** (1.63 M LOC,
   833 classes, 7 platforms, 5 renderers, editor). Evidence in `02-feasibility.md`.
 - **Roadmap:** dependency-ordered, PR-sized, with exit criteria. See `03-roadmap.md`.
-- **Product code:** **Phase 0.3 Rust gates green** — additive Cargo workspace
-  (`Cargo.toml`, `crates/core-math` with Vector2/Vector2i + 23 tests,
-  `.github/workflows/rust_builds.yml`): fmt/clippy/test × 3 OS + static
-  checks all pass in CI (`e8b4cb8`). SCons/C++ untouched; SCons matrix on
-  master pending (0.3 full exit). Differential goldens pending 0.2 baseline
-  numbers. PR #1 (plan) and PR #2 (Phase 0.3) — see `09-next-actions.md`.
+- **Product code:** PRs **#1–#3 merged** — plan docs; additive Cargo workspace
+  (`crates/core-math` Vector2/Vector2i, 23 tests, Rust CI green on 3 OSes);
+  Phase 0.2 measurement steps in `linux_builds.yml` (validated in CI, numbers
+  recorded above). SCons/C++ untouched and green (20/20 matrix).
 - **Blocking decision:** **RESOLVED 2026-12-13 — ADR-001 = Option A**
   (temporary isolated bridge, feature-gated, deleted at cutover; final engine
   has zero C++/FFI). ADR-005 = C# explicit v1 scope limitation. Both recorded
