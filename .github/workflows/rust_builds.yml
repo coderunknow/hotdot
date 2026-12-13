@@ -1,0 +1,63 @@
+# Rust CI for the Cargo workspace (docs/rust-port/03-roadmap.md Phase 0.3).
+# Additive workflow: does not touch SCons or existing build workflows.
+# Toolchain: Rust preinstalled on GitHub-hosted runners (no third-party actions
+# beyond actions/checkout — supply-chain posture per docs/rust-port/05-dependencies.md).
+name: 🦀 Rust Builds
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/rust_builds.yml'
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/rust_builds.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}|${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  rust-fmt:
+    name: cargo fmt
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: cargo --version && rustc --version
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+  rust-clippy:
+    name: cargo clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: cargo --version && rustc --version
+      - name: Lint (deny warnings)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  rust-test:
+    name: cargo test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: cargo --version && rustc --version
+      - name: Run tests
+        run: cargo test --workspace

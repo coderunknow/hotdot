@@ -46,8 +46,11 @@
   but **not realistically achievable in a single session/sandbox** (1.63 M LOC,
   833 classes, 7 platforms, 5 renderers, editor). Evidence in `02-feasibility.md`.
 - **Roadmap:** dependency-ordered, PR-sized, with exit criteria. See `03-roadmap.md`.
-- **Product code:** **none edited** (plan-only turn, per task). No `Cargo.toml`,
-  no `src/*.rs`, no SCons changes. C++ baseline untouched and buildable (in CI).
+- **Product code:** **Phase 0.3 started** — additive Cargo workspace
+  (`Cargo.toml`, `crates/core-math` with Vector2/Vector2i + 23 tests,
+  `.github/workflows/rust_builds.yml`). SCons/C++ untouched. **Status:
+  authored, pending CI validation** (Actions not yet enabled on this fork —
+  see `09-next-actions.md` step 7). PR #1 (this plan) merged to master.
 - **Blocking decision:** **RESOLVED 2026-12-13 — ADR-001 = Option A**
   (temporary isolated bridge, feature-gated, deleted at cutover; final engine
   has zero C++/FFI). ADR-005 = C# explicit v1 scope limitation. Both recorded

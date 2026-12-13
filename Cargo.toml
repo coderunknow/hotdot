@@ -1,0 +1,13 @@
+# Cargo workspace for the Rust port of Godot (docs/rust-port/).
+# Additive to the SCons build: SCons remains authoritative for the C++ baseline
+# until roadmap Phase 11 cutover (docs/rust-port/03-roadmap.md).
+[workspace]
+resolver = "2"
+members = ["crates/core-math"]
+
+[workspace.package]
+# Match the engine version being ported (version.py: 4.9.0.dev).
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/coderunknow/hotdot"
