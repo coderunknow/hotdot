@@ -627,10 +627,7 @@ mod tests {
         assert_eq!(Vector3::FORWARD, Vector3::new(0.0, 0.0, -1.0));
         assert_eq!(Vector3::BACK, Vector3::new(0.0, 0.0, 1.0));
         assert_eq!(Vector3::default(), Vector3::ZERO);
-        assert_eq!(
-            Vector3::from((1.0, 2.0, 3.0)),
-            Vector3::new(1.0, 2.0, 3.0)
-        );
+        assert_eq!(Vector3::from((1.0, 2.0, 3.0)), Vector3::new(1.0, 2.0, 3.0));
     }
 
     #[test]
@@ -723,7 +720,7 @@ mod tests {
         let b = Vector3::new(1.0, 1.0, 0.0).normalized();
         assert_f32_approx(a.angle_to(b), core::f32::consts::FRAC_PI_4);
         assert_f32_approx(
-            Vector3::ZERO.angle_to_point(Vector3::new(1.0, 1.0)),
+            Vector3::ZERO.angle_to_point(Vector3::new(1.0, 1.0, 0.0)),
             core::f32::consts::FRAC_PI_4,
         );
     }
@@ -842,10 +839,7 @@ mod tests {
             Vector3::new(2.0 / 7.0, 3.0 / 7.0, 6.0 / 7.0),
         );
         assert_eq!(Vector3i::ZERO.normalized(), Vector3::ZERO);
-        assert_f32_approx(
-            Vector3i::ZERO.distance_to(Vector3i::new(3, 4, 0)),
-            5.0,
-        );
+        assert_f32_approx(Vector3i::ZERO.distance_to(Vector3i::new(3, 4, 0)), 5.0);
     }
 
     #[test]
@@ -855,10 +849,7 @@ mod tests {
         assert_eq!(a.min(b), Vector3i::new(-1, -2, 0));
         assert_eq!(a.max(b), Vector3i::new(3, 5, 7));
         assert_eq!(a.abs(), Vector3i::new(1, 5, 0));
-        assert_eq!(
-            Vector3i::new(-3, 0, 2).sign(),
-            Vector3i::new(-1, 0, 1)
-        );
+        assert_eq!(Vector3i::new(-3, 0, 2).sign(), Vector3i::new(-1, 0, 1));
         // Truncating Vector3 -> Vector3i; widening back.
         assert_eq!(
             Vector3i::from(Vector3::new(1.9, -1.9, 0.5)),

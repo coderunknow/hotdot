@@ -119,7 +119,12 @@ impl Vector4 {
     /// (`roundf`, matching `Math::round`).
     #[inline]
     pub fn round(self) -> Self {
-        Self::new(self.x.round(), self.y.round(), self.z.round(), self.w.round())
+        Self::new(
+            self.x.round(),
+            self.y.round(),
+            self.z.round(),
+            self.w.round(),
+        )
     }
 
     /// Returns a vector with each component set to `-1.0`, `0.0`, or `1.0`
@@ -699,14 +704,8 @@ mod tests {
         assert_v4_approx(a.lerp(b, 0.5), Vector4::new(5.0, 10.0, 15.0, 20.0));
         assert_eq!(b.max_axis_index(), 3);
         assert_eq!(b.min_axis_index(), 0);
-        assert_eq!(
-            Vector4::new(1.0, 9.0, 3.0, 4.0).max_axis_index(),
-            1
-        );
-        assert_eq!(
-            Vector4::new(1.0, -9.0, 3.0, 4.0).min_axis_index(),
-            1
-        );
+        assert_eq!(Vector4::new(1.0, 9.0, 3.0, 4.0).max_axis_index(), 1);
+        assert_eq!(Vector4::new(1.0, -9.0, 3.0, 4.0).min_axis_index(), 1);
     }
 
     #[test]
@@ -757,10 +756,7 @@ mod tests {
         assert_f32_approx(a.length(), 5.0);
         assert_v4_approx(a.normalized(), Vector4::new(0.2, 0.4, 0.4, 0.8));
         assert_eq!(Vector4i::ZERO.normalized(), Vector4::ZERO);
-        assert_f32_approx(
-            Vector4i::ZERO.distance_to(Vector4i::new(3, 4, 0, 0)),
-            5.0,
-        );
+        assert_f32_approx(Vector4i::ZERO.distance_to(Vector4i::new(3, 4, 0, 0)), 5.0);
     }
 
     #[test]
