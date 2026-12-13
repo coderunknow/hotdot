@@ -420,6 +420,22 @@ impl DivAssign<f32> for Vector3 {
     }
 }
 
+// Componentwise compound ops (Godot `operator*=` / `operator/=` with
+// `Vector3`), used by `Basis::scale` and `Transform3D::scale`.
+impl MulAssign<Vector3> for Vector3 {
+    #[inline]
+    fn mul_assign(&mut self, rhs: Vector3) {
+        *self = *self * rhs;
+    }
+}
+
+impl DivAssign<Vector3> for Vector3 {
+    #[inline]
+    fn div_assign(&mut self, rhs: Vector3) {
+        *self = *self / rhs;
+    }
+}
+
 /// Element access as `v[0]` = `x`, `v[1]` = `y`, `v[2]` = `z`
 /// (Godot `operator[]`). Panics on out-of-range indices.
 impl Index<usize> for Vector3 {
