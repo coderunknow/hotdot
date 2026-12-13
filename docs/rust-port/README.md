@@ -46,8 +46,12 @@
   but **not realistically achievable in a single session/sandbox** (1.63 M LOC,
   833 classes, 7 platforms, 5 renderers, editor). Evidence in `02-feasibility.md`.
 - **Roadmap:** dependency-ordered, PR-sized, with exit criteria. See `03-roadmap.md`.
-- **Product code:** **none edited** (plan-only turn, per task). No `Cargo.toml`,
-  no `src/*.rs`, no SCons changes. C++ baseline untouched and buildable (in CI).
+- **Product code:** **Phase 0.3 Rust gates green** — additive Cargo workspace
+  (`Cargo.toml`, `crates/core-math` with Vector2/Vector2i + 23 tests,
+  `.github/workflows/rust_builds.yml`): fmt/clippy/test × 3 OS + static
+  checks all pass in CI (`e8b4cb8`). SCons/C++ untouched; SCons matrix on
+  master pending (0.3 full exit). Differential goldens pending 0.2 baseline
+  numbers. PR #1 (plan) and PR #2 (Phase 0.3) — see `09-next-actions.md`.
 - **Blocking decision:** **RESOLVED 2026-12-13 — ADR-001 = Option A**
   (temporary isolated bridge, feature-gated, deleted at cutover; final engine
   has zero C++/FFI). ADR-005 = C# explicit v1 scope limitation. Both recorded

@@ -4,7 +4,7 @@
 > workspace with `git status` + `ls docs/rust-port/`, (4) continue from step
 > below. **Do not depend on chat history.** Update this file every PR/phase.
 
-## Now (plan phase complete except items 1–4)
+## Now (items 1–4 done; executing Phase 0)
 
 1. **[DONE]** Repo audit → `00-audit.md`.
 2. **[DONE]** Baseline attempt + sandbox evidence → `01-baseline.md`,
@@ -14,14 +14,29 @@
    (recorded in `07-decisions.md`). ADR-005 decided: **C# = explicit v1 scope
    limitation**. Remaining ADR-002/003/004/006/007 are phase-gated — record
    each when its phase approaches; never guess.
-5. **[NEXT]** Commit the docs set (single docs PR to `master` from this
-   branch) — plan recorded in-repo as required.
-6. **[AFTER DECISION]** Phase 0 milestones in order (`03-roadmap.md`):
-   - 0.2 C++ baseline via GitHub Actions → fill `01-baseline.md` §4 numbers.
-   - 0.3 Cargo workspace + Rust CI jobs (additive; SCons untouched).
-   - 0.4 toolchain bootstrap (document what works under host restrictions).
-   - 0.5 bench harness.
-7. Then Phase 1 (math/string/containers) — first real Rust functionality PRs.
+5. **[DONE 2026-12-13]** Plan docs committed (`69b969c`, `dd12707`) and merged
+   to `master` via **PR #1** — roadmap/decisions/status recorded in-repo.
+6. **[DONE 2026-12-13 — Phase 0.3 Rust gates]** On commit `e8b4cb8`/PR #2:
+   `cargo fmt` ✅, `cargo clippy -D warnings` ✅, `cargo test` ✅ ubuntu +
+   macos + windows, `prek` static checks ✅. Cargo workspace + rust CI
+   validated. **Row 51 stays `in-progress` until the SCons matrix is green on
+   master** (0.3 exit criteria: "SCons CI unchanged and green"). Commit
+   `Cargo.lock` once cargo runs locally (generated in CI, not yet committed).
+   Row 3 stays `in-progress` (differential goldens pending 0.2 numbers).
+7. **[RESOLVED]** Actions on fork: pushing the new workflow file auto-enabled
+   GitHub Actions (workflows 0 → 9, runs executing) — no user click needed.
+   Note: job **logs are unreachable from the sandbox** (blob/results-receiver
+   hosts blocked); Rust jobs emit failures as `::error::` annotations readable
+   via `api.github.com` — keep this pattern for any new CI step that must be
+   debugged from the sandbox.
+8. **[IN PROGRESS — Phase 0.2]** Full `runner.yml` matrix: static checks pass
+   → builds run (Linux/macOS/Windows/Android/iOS/Web). After PR #2 merges, the
+   master push matrix is the **authoritative baseline**. **Numbers still
+   missing** — logs unreachable; next action is a measurement step that emits
+   timings as annotations (or job summaries the user can view in browser) to
+   fill `01-baseline.md` §4. Then 0.4 toolchain bootstrap, 0.5 bench harness.
+9. Then Phase 1 milestones per `03-roadmap.md` (1.1 remainder: Vector3/4,
+   transforms, Rect2…).
 
 ## Never do (standing constraints)
 
@@ -33,10 +48,14 @@
 
 ## State snapshot (2026-12-13)
 
-- Branch `arena/eaf7944b-hotdot`, HEAD `f2547cf`, tree clean except
-  `docs/rust-port/` (uncommitted).
-- Docs written: README, 00, 01, 02, 03, 04, 05, 06, 07, 08, 09, evidence.
-- All 52 matrix rows: `not-started`. Blocking ADR-001 **resolved (A)**;
-  ADR-005 resolved (v1-out = explicit C# limitation). Implementation may begin
-  at Phase 0 (`03-roadmap.md`).
-- Sandbox: cannot build C++ or Rust (see evidence). CI baseline not yet run.
+- Branch `arena/eaf7944b-hotdot`; base `f2547cf`; **PR #1 (plan docs) merged**
+  to master; PR #2 = Phase 0.3 (workspace + core-math + rust CI) pending.
+- Docs: full set on `master` (`docs/rust-port/`, commits `69b969c` + `dd12707`).
+- Decisions: ADR-001 = A (bridge), ADR-005 = C# v1 limitation; ADR-008/009
+  decided; ADR-002/003/004/006/007 phase-gated.
+- Matrix: 50 `not-started`, 2 `in-progress` (rows 3, 51), 0 `validated`.
+- Sandbox: cannot build C++ or Rust (see evidence). GitHub Actions: **enabled**
+  (auto-enabled by workflow-file push); CI job logs blocked from sandbox —
+  annotations are the debug channel (step 7 above).
+- Rust CI: green on PR #2 (fmt/clippy/test ×3 OS/static checks). SCons matrix
+  running; baseline numbers pending (step 8).

@@ -26,6 +26,16 @@
 
 - **[FACT]** Cross-platform: rust-test and dual-build run on all 3 desktop OSes;
   android/ios/web jobs added when their platform crates land (Phase 10).
+- **[FACT] Job-log access from the sandbox is blocked** (2026-12-13):
+  `results-receiver.actions.githubusercontent.com` and
+  `productionresultssa*.blob.core.windows.net` are outside the allowed-host
+  list, so `gh run view --log` fails with EOF. **Debug channel that works:**
+  check-run **annotations** via `api.github.com`
+  (`/repos/.../check-runs/{id}/annotations`). New CI steps that must be
+  debugged from the sandbox must emit failures as `::error::` annotations
+  (pattern used in `.github/workflows/rust_builds.yml`). Also:
+  `gh workflow run` returns 403 (integration token lacks dispatch) — trigger
+  baselines via master `push` (merge) instead.
 - **[FACT]** CI budget: GitHub free-tier minutes are a real constraint
   **[UNKNOWN: account specifics]** — mitigate with path-filtered workflows,
   minimal configs first, and caching (`~/.cargo`, scons cache).

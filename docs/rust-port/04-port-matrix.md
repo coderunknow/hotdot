@@ -2,8 +2,9 @@
 
 > **Status legend:** `not-started` → `in-progress` → `validated` (Rust passes
 > parity tests vs C++ baseline) → `cutover` (Rust default in CI) → `retired`
-> (C++ removed). Updated every PR. Current status: **all `not-started`** (plan
-> phase; no product code per task rules until ADR-001 decided).
+> (C++ removed). Updated every PR. Current status: **50 `not-started`,
+> 2 `in-progress`** (rows 3, 51 — Phase 0.3/1.1 started after ADR-001 decision;
+> both pending CI validation, see `09-next-actions.md`).
 >
 > LOC = measured C++ lines (`00-audit.md` §3). Effort/Phase from `03-roadmap.md`.
 
@@ -11,7 +12,7 @@
 |---|---|---|---|---|---|---|---|---|
 | 1 | Variant (38 types, ops, parser) | `core/variant/` | ~45k | `core-variant` | 2.1–2.2 | not-started | golden ops/serialize vs C++ | 24/40B layout; text fmt exactness |
 | 2 | Object/ClassDB/RefCounted/Callable/Signal | `core/object/` | ~40k | `core-object` | 2.3–2.4 | not-started | `tests/test_object*` + API JSON diff | proc-macro binding coverage; 833 classes |
-| 3 | Math (vectors, transforms, geometry, AStar, BVH) | `core/math/` | ~35k | `core-math` | 1.1–1.2 | not-started | differential vs `test_math*` | float determinism (ULP policy) |
+| 3 | Math (vectors, transforms, geometry, AStar, BVH) | `core/math/` | ~35k | `core-math` | 1.1–1.2 | **in-progress** (Vector2/Vector2i in `crates/core-math`; 23 unit tests green in CI on ubuntu/macos/windows; differential goldens vs C++ pending 0.2 baseline) | differential vs `test_math*` (pending) | float determinism (ULP policy) |
 | 4 | Strings/StringName/NodePath | `core/string/` | ~20k | `core-string` | 1.3 | not-started | `test_string*` goldens | interning semantics |
 | 5 | Containers (Vector/Array/Dictionary/HashMap/List/CowData) | `core/templates/` | ~25k | `core-templates` | 1.4 | not-started | semantic tests | Dictionary iteration order **[UNKNOWN]** |
 | 6 | OS primitives (Thread/Mutex/Time/Memory) | `core/os/` | ~15k | `core-os` | 3.1 | not-started | `tests/core/threads*` | unsafe audit |
@@ -59,8 +60,9 @@
 | 48 | Modules: visual_shader, noise, csg, gridmap, tilemap, lightmapper | `modules/*` | ~60k | various | post-8 | not-started | feature tests | — |
 | 49 | C# / mono | `modules/mono/` (4.1 MB) | — | out-of-scope initially | deferred | not-started | — | ADR-005: C# support strategy (**[UNKNOWN]**: .NET hosting in Rust) |
 | 50 | Tests harness (doctest → Rust) | `tests/` (76,802 LOC) | — | `engine-tests` | 0.3+ | not-started | port incrementally per phase | parity = same assertions |
-| 51 | Build system (SCons → Cargo) | `SConstruct`+builders (4,789 py LOC) | — | Cargo workspace + `build.rs` | 0.3, ongoing | not-started | CI dual-build | retire SCons at 11.4 |
+| 51 | Build system (SCons → Cargo) | `SConstruct`+builders (4,789 py LOC) | — | Cargo workspace + `build.rs` | 0.3, ongoing | **in-progress** (Cargo workspace + rust CI **green in CI**: fmt/clippy/test ×3 OS + prek on `e8b4cb8`; SCons matrix green on master still pending) | CI dual-build | retire SCons at 11.4 |
 | 52 | Codegen (GLSL/SCU/interface headers) | `glsl_builders.py`, `scu_builders.py`, `make_interface_header.py` | ~1.6k py | `build.rs`/proc-macros | with 5.1, 0.3 | not-started | generated-output diffs | — |
 
-**Totals:** 52 rows; 0 validated; 0 in-progress. Update this table in every
-milestone PR (status, parity tests executed, actual vs estimated effort).
+**Totals:** 52 rows; 0 `validated`; 2 `in-progress` (rows 3, 51); 50
+`not-started`. Update this table in every milestone PR (status, parity tests
+executed, actual vs estimated effort).

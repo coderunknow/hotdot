@@ -523,3 +523,8 @@
 
 /thirdparty/                                  @godotengine/buildsystem
 /thirdparty/jolt_physics/                     @godotengine/buildsystem @godotengine/jolt-physics
+
+# Rust port (this fork — docs/rust-port/ plan + Cargo workspace)
+
+/docs/rust-port/                                @coderunknow
+/crates/                                        @coderunknow
