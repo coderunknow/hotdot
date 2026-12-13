@@ -14,7 +14,7 @@ pub const CMP_EPSILON: f32 = 0.00001;
 pub const UNIT_EPSILON: f32 = 0.001;
 
 /// `1 / sqrt(2)` (Godot `Math::SQRT12`).
-pub const SQRT12: f32 = 0.70710678118654752440;
+pub const SQRT12: f32 = core::f32::consts::FRAC_1_SQRT_2;
 
 /// Approximate float equality (Godot `Math::is_equal_approx(a, b)`):
 /// exact equality first (handles infinities), otherwise

@@ -414,7 +414,7 @@ impl Transform3D {
     /// `operator*=`).
     pub fn mul_transform(&mut self, p_transform: Self) {
         self.origin = self.xform(p_transform.origin);
-        self.basis = self.basis * p_transform.basis;
+        self.basis *= p_transform.basis;
     }
 
     /// Interpolates between two transforms (Godot `interpolate_with`).
@@ -574,9 +574,9 @@ mod tests {
                         let hi = [out.get_end().x, out.get_end().y, out.get_end().z][i];
                         let c = [tc.x, tc.y, tc.z][i];
                         assert!(
-                c >= lo - EPS && c <= hi + EPS,
-                "corner {tc:?} outside {out:?}",
-            );
+                            c >= lo - EPS && c <= hi + EPS,
+                            "corner {tc:?} outside {out:?}",
+                        );
                     }
                 }
             }

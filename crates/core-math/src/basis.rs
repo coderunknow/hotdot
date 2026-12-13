@@ -230,12 +230,9 @@ impl Basis {
     /// Transposes in place (Godot `transpose`).
     #[inline]
     pub fn transpose(&mut self) {
-        self.rows[0].y = self.rows[1].x;
-        self.rows[1].x = self.rows[0].y;
-        self.rows[0].z = self.rows[2].x;
-        self.rows[2].x = self.rows[0].z;
-        self.rows[1].z = self.rows[2].y;
-        self.rows[2].y = self.rows[1].z;
+        std::mem::swap(&mut self.rows[0].y, &mut self.rows[1].x);
+        std::mem::swap(&mut self.rows[0].z, &mut self.rows[2].x);
+        std::mem::swap(&mut self.rows[1].z, &mut self.rows[2].y);
     }
 
     /// Returns the transposed basis (Godot `transposed`).
@@ -461,12 +458,12 @@ impl Basis {
         let b = m.orthonormalized();
         let s = b.xform_inv(s);
         let s_arr = [s.x, s.y, s.z];
+        let b_cols = [b.get_column(0), b.get_column(1), b.get_column(2)];
         let mut dots = [0.0f32; 3];
-        for i in 0..3 {
+        for (i, &s_i) in s_arr.iter().enumerate() {
             let ci = m.get_column(i).normalized();
-            for j in 0..3 {
-                let cj = b.get_column(j);
-                dots[j] += s_arr[i] * ci.dot(cj).abs();
+            for (j, &cj) in b_cols.iter().enumerate() {
+                dots[j] += s_i * ci.dot(cj).abs();
             }
         }
         let mut dots_v = Vector3::new(dots[0], dots[1], dots[2]);
@@ -1117,8 +1114,8 @@ impl Basis {
         const C3: f64 = 0.94617469575; // (3*sqrt(5))/(4*sqrt(pi))
         const C4: f64 = -0.31539156525; // (-sqrt(5))/(4*sqrt(pi))
         const C5: f64 = 0.54627421529; // (sqrt(15))/(4*sqrt(pi))
-        const C_SCALE: f64 = 1.0 / 0.91529123286551084;
-        const C_SCALE_INV: f64 = 0.91529123286551084;
+        const C_SCALE: f64 = 1.0 / 0.9152912328655108;
+        const C_SCALE_INV: f64 = 0.9152912328655108;
         const RC2: f64 = 1.5853309190550713 * C_SCALE;
         const C4_DIV_C3: f64 = C4 / C3;
         const C4_DIV_C3_X2: f64 = (C4 / C3) * 2.0;
@@ -1511,8 +1508,9 @@ mod tests {
         assert_v3_approx(b.get_scale(), s);
         assert_v3_approx(b.get_scale_abs(), s);
         let flipped = Basis::FLIP_X * Basis::from_scale(s);
-        // Sign flip absorbed into scale (upstream convention).
-        assert_v3_approx(flipped.get_scale(), Vector3::new(-2.0, 3.0, 4.0));
+        // Upstream get_scale = SIGN(det) * get_scale_abs() — the det sign
+        // flips the WHOLE vector (basis.cpp:322).
+        assert_v3_approx(flipped.get_scale(), Vector3::new(-2.0, -3.0, -4.0));
         // Orthogonal scale preserves orthogonality.
         let r = Basis::from_axis_angle(Vector3::UP, 0.5);
         let rs = r.scaled_orthogonal(Vector3::new(2.0, 2.0, 2.0));
