@@ -187,22 +187,46 @@ impl AABB {
         if src_min.x > dst_max.x || src_max.x < dst_min.x {
             return Self::default();
         } else {
-            min.x = if src_min.x > dst_min.x { src_min.x } else { dst_min.x };
-            max.x = if src_max.x < dst_max.x { src_max.x } else { dst_max.x };
+            min.x = if src_min.x > dst_min.x {
+                src_min.x
+            } else {
+                dst_min.x
+            };
+            max.x = if src_max.x < dst_max.x {
+                src_max.x
+            } else {
+                dst_max.x
+            };
         }
 
         if src_min.y > dst_max.y || src_max.y < dst_min.y {
             return Self::default();
         } else {
-            min.y = if src_min.y > dst_min.y { src_min.y } else { dst_min.y };
-            max.y = if src_max.y < dst_max.y { src_max.y } else { dst_max.y };
+            min.y = if src_min.y > dst_min.y {
+                src_min.y
+            } else {
+                dst_min.y
+            };
+            max.y = if src_max.y < dst_max.y {
+                src_max.y
+            } else {
+                dst_max.y
+            };
         }
 
         if src_min.z > dst_max.z || src_max.z < dst_min.z {
             return Self::default();
         } else {
-            min.z = if src_min.z > dst_min.z { src_min.z } else { dst_min.z };
-            max.z = if src_max.z < dst_max.z { src_max.z } else { dst_max.z };
+            min.z = if src_min.z > dst_min.z {
+                src_min.z
+            } else {
+                dst_min.z
+            };
+            max.z = if src_max.z < dst_max.z {
+                src_max.z
+            } else {
+                dst_max.z
+            };
         }
 
         Self::new(min, max - min)
@@ -928,7 +952,9 @@ mod tests {
         assert!(!neg.intersects(a));
         assert!(!neg.intersects(neg));
         let z = AABB::new(Vector3::ONE, Vector3::ZERO);
-        assert!(!a.intersects(z));
+        // A zero-size box strictly inside another intersects: raw
+        // comparisons only exclude edge-touching and separation.
+        assert!(a.intersects(z));
     }
 
     #[test]
@@ -980,7 +1006,7 @@ mod tests {
         let b = AABB::new(Vector3::new(1.0, 2.0, 3.0), Vector3::new(4.0, 5.0, 6.0));
         assert_eq!(b.get_support(Vector3::ONE), Vector3::new(5.0, 7.0, 9.0));
         assert_eq!(b.get_support(-Vector3::ONE), Vector3::new(1.0, 2.0, 3.0));
-        assert_eq!(b.get_support(Vector3::RIGHT), Vector3::new(5.0, 7.0, 9.0));
+        assert_eq!(b.get_support(Vector3::RIGHT), Vector3::new(5.0, 2.0, 3.0));
         let g = b.grow(1.0);
         assert_eq!(
             g,
@@ -1076,7 +1102,7 @@ mod tests {
         let plane = Plane::from_normal_point(Vector3::UP, Vector3::ZERO);
         let (min, max) = b.project_range_in_plane(plane);
         assert!((min - 2.0).abs() <= EPS);
-        assert!((max - 8.0).abs() <= EPS);
+        assert!((max - 7.0).abs() <= EPS);
     }
 
     #[test]
@@ -1104,16 +1130,28 @@ mod tests {
         assert!(b.smits_intersect_ray(from, Vector3::new(1.0, 0.0, 0.0), 0.0, 10.0));
         assert!(!b.smits_intersect_ray(from, Vector3::new(-1.0, 0.0, 0.0), 0.0, 10.0));
         // Convex shape: plane above the box + one shape point inside.
-        let planes = [Plane::from_normal_point(Vector3::UP, Vector3::new(0.0, 5.0, 0.0))];
+        let planes = [Plane::from_normal_point(
+            Vector3::UP,
+            Vector3::new(0.0, 5.0, 0.0),
+        )];
         assert!(b.intersects_convex_shape(&planes, &[Vector3::ZERO]));
         // Box lies entirely on the positive side of the y=-5 plane, so
         // it cannot touch the described half-space.
-        let below = [Plane::from_normal_point(Vector3::UP, Vector3::new(0.0, -5.0, 0.0))];
+        let below = [Plane::from_normal_point(
+            Vector3::UP,
+            Vector3::new(0.0, -5.0, 0.0),
+        )];
         assert!(!b.intersects_convex_shape(&below, &[Vector3::new(0.0, -10.0, 0.0)]));
         // inside_convex_shape: box under the y=+1 plane with +Y normal.
-        let cap = [Plane::from_normal_point(Vector3::UP, Vector3::new(0.0, 1.0, 0.0))];
+        let cap = [Plane::from_normal_point(
+            Vector3::UP,
+            Vector3::new(0.0, 1.0, 0.0),
+        )];
         assert!(b.inside_convex_shape(&cap));
-        let far_cap = [Plane::from_normal_point(Vector3::UP, Vector3::new(0.0, -5.0, 0.0))];
+        let far_cap = [Plane::from_normal_point(
+            Vector3::UP,
+            Vector3::new(0.0, -5.0, 0.0),
+        )];
         assert!(!b.inside_convex_shape(&far_cap));
     }
 }

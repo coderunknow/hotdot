@@ -454,7 +454,7 @@ impl Basis {
     pub fn scaled_orthogonal(self, scale: Vector3) -> Self {
         let mut m = self;
         let s = Vector3::new(-1.0, -1.0, -1.0) + scale;
-        let sign = (s.x + s.y + s.z).is_sign_negative();
+        let sign = (s.x + s.y + s.z) < 0.0;
         let b = m.orthonormalized();
         let s = b.xform_inv(s);
         let s_arr = [s.x, s.y, s.z];
@@ -467,7 +467,7 @@ impl Basis {
             }
         }
         let mut dots_v = Vector3::new(dots[0], dots[1], dots[2]);
-        if sign != (dots_v.x + dots_v.y + dots_v.z).is_sign_negative() {
+        if sign != (dots_v.x + dots_v.y + dots_v.z) < 0.0 {
             dots_v = -dots_v;
         }
         m.scale_local(Vector3::ONE + dots_v);

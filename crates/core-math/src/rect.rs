@@ -543,8 +543,7 @@ impl Rect2 {
                 prev[axis] <= intersected[axis]
             };
 
-            for i in 0..subject_count {
-                let curr = subject[i];
+            for &curr in &subject[..subject_count] {
                 let curr_in_halfplane = if is_min {
                     curr[axis] >= intersected[axis]
                 } else {
@@ -625,8 +624,7 @@ impl Rect2 {
         if points.is_empty() {
             return Self::default();
         }
-        let mut result = Self::default();
-        result.position = points[0];
+        let mut result = Self::new(points[0], Vector2::ZERO);
         let mut end = result.position;
         for p in &points[1..] {
             if p.x < result.position.x {
@@ -956,9 +954,10 @@ mod tests {
         assert!(r.has_point(Vector2::new(9.999, 5.0)));
         assert!(!r.has_point(Vector2::new(10.0, 5.0))); // max edge out
         assert!(!r.has_point(Vector2::new(-0.1, 5.0)));
-        // Negative size normalizes to the same box.
+        // Negative size: raw has_point does NOT normalize (upstream
+        // checks against position/position+size as stored).
         let n = Rect2::new(Vector2::new(10.0, 10.0), Vector2::new(-10.0, -10.0));
-        assert!(n.has_point(Vector2::new(5.0, 5.0)));
+        assert!(!n.has_point(Vector2::new(5.0, 5.0)));
         assert_eq!(n.abs(), r);
     }
 
@@ -1072,10 +1071,10 @@ mod tests {
         );
         let e = r.expand(Vector2i::new(-5, 50));
         assert_eq!(e, Rect2i::new(Vector2i::new(-5, 0), Vector2i::new(15, 50)));
-        // Negative size normalizes.
+        // Negative size: raw has_point does NOT normalize (upstream).
         let n = Rect2i::new(Vector2i::new(10, 10), Vector2i::new(-10, -10));
         assert_eq!(n.abs(), r);
-        assert!(n.has_point(Vector2i::new(5, 5)));
+        assert!(!n.has_point(Vector2i::new(5, 5)));
         assert_eq!(r.set_end(Vector2i::new(20, 20)).size, Vector2i::new(20, 20));
     }
 
