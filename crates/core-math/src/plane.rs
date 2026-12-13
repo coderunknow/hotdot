@@ -151,6 +151,33 @@ impl Plane {
     pub fn get_any_point(self) -> Vector3 {
         self.normal * self.d
     }
+
+    /// Point on the plane closest to the origin (Godot `Plane.get_center`,
+    /// `normal * d` — same construction as `get_any_point`).
+    #[inline]
+    pub fn get_center(self) -> Vector3 {
+        self.normal * self.d
+    }
+
+    /// Intersects this plane with two others (Godot `Plane.intersect_3`).
+    ///
+    /// Returns `None` when the three normals are coplanar (`denom` is
+    /// zero-approx), matching the upstream `false` return.
+    pub fn intersect_3(self, plane1: Plane, plane2: Plane) -> Option<Vector3> {
+        let normal0 = self.normal;
+        let normal1 = plane1.normal;
+        let normal2 = plane2.normal;
+        let denom = normal0.cross(normal1).dot(normal2);
+        if crate::math::is_zero_approx(denom) {
+            return None;
+        }
+        Some(
+            (normal1.cross(normal2) * self.d
+                + normal2.cross(normal0) * plane1.d
+                + normal0.cross(normal1) * plane2.d)
+                / denom,
+        )
+    }
 }
 
 /// Plane negation flips both normal and `d` (Godot `operator-`).

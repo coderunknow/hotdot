@@ -1,7 +1,7 @@
 //! `Vector3` / `Vector3i` — port of Godot `core/math/vector3.h`.
 //!
-//! Deferred pending source audit (documented in `lib.rs`): `slerp`,
-//! `cubic_interpolate*`, `outer` (needs `Basis`), octahedral encodings,
+//! `slerp`/`outer` delivered (Phase 1.1 D3). Deferred (documented in
+//! `lib.rs`): octahedral encodings,
 //! `project`/`refract`, `is_*_approx` helpers.
 use core::ops::{
     Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub, SubAssign,
@@ -474,6 +474,43 @@ impl From<(f32, f32, f32)> for Vector3 {
 /// 3D vector using 32-bit integer coordinates (Godot `Vector3i`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Hash)]
 pub struct Vector3i {
+    /// Spherical interpolation between directions, preserving the
+    /// interpolated length (Godot `Vector3::slerp`). Zero-length or
+    /// collinear inputs fall back to `lerp` (upstream `unlikely`
+    /// branches).
+    pub fn slerp(self, to: Self, weight: f32) -> Self {
+        let start_length_sq = self.length_squared();
+        let end_length_sq = to.length_squared();
+        if start_length_sq == 0.0 || end_length_sq == 0.0 {
+            return self.lerp(to, weight);
+        }
+        let axis = self.cross(to);
+        let axis_length_sq = axis.length_squared();
+        if axis_length_sq == 0.0 {
+            return self.lerp(to, weight);
+        }
+        let axis = axis / axis_length_sq.sqrt();
+        let start_length = start_length_sq.sqrt();
+        let result_length = crate::math::lerp(start_length, end_length_sq.sqrt(), weight);
+        let angle = self.angle_to(to);
+        self.rotate(axis, angle * weight) * (result_length / start_length)
+    }
+
+    /// Dyadic product (Godot `Vector3::outer`): rows `v_i * with_j`.
+    pub fn outer(self, with: Self) -> crate::basis::Basis {
+        crate::basis::Basis::from_elements(
+            self.x * with.x,
+            self.x * with.y,
+            self.x * with.z,
+            self.y * with.x,
+            self.y * with.y,
+            self.y * with.z,
+            self.z * with.x,
+            self.z * with.y,
+            self.z * with.z,
+        )
+    }
+
     /// X axis coordinate.
     pub x: i32,
     /// Y axis coordinate.
@@ -978,5 +1015,36 @@ mod tests {
         assert_eq!(v[2], 11);
         let result = std::panic::catch_unwind(|| v[4]);
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn slerp_endpoints_and_fallbacks() {
+        let a = Vector3::new(1.0, 0.0, 0.0);
+        let b = Vector3::new(0.0, 1.0, 0.0);
+        assert_eq!(a.slerp(b, 0.0), a);
+        let end = a.slerp(b, 1.0);
+        assert!((end - b).length() <= 1e-6, "got {end:?}");
+        // Quarter turn lands on the diagonal with unit length.
+        let mid = a.slerp(b, 0.5);
+        assert!((mid.length() - 1.0).abs() <= 1e-5, "len {}", mid.length());
+        assert!((mid.x - mid.y).abs() <= 1e-5, "got {mid:?}");
+        // Zero-length and collinear inputs fall back to lerp.
+        assert_eq!(Vector3::ZERO.slerp(b, 0.5), Vector3::ZERO.lerp(b, 0.5));
+        let col = a.slerp(a * 3.0, 0.5);
+        assert_eq!(col, a.lerp(a * 3.0, 0.5));
+    }
+
+    #[test]
+    fn outer_is_dyadic() {
+        let v = Vector3::new(1.0, 2.0, 3.0);
+        let w = Vector3::new(4.0, 5.0, 6.0);
+        let m = v.outer(w);
+        // rows[i] = v_i * w
+        assert_eq!(m.rows[0], Vector3::new(4.0, 5.0, 6.0));
+        assert_eq!(m.rows[1], Vector3::new(8.0, 10.0, 12.0));
+        assert_eq!(m.rows[2], Vector3::new(12.0, 15.0, 18.0));
+        // Rank-1: M * anything is parallel to v.
+        let mv = m.xform(w);
+        assert!((mv - v * (w.dot(w))).length() <= 1e-4, "got {mv:?}");
     }
 }

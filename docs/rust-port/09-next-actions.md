@@ -95,6 +95,19 @@
     `cubic_interpolate_in_time`, `UNIT_EPSILON`/`CMP_EPSILON2`/`SQRT12`.
     Next: `Projection` + `Color`, then rest of 1.2 (`Math::*`
     trig/rounding), 1.3 strings.
+15. **[Phase 1.1 complete + 1.2 chunk — delivered, in this PR]**
+    `Projection` (full `projection.h/.cpp`: set/create perspective,
+    HMD, orthogonal, frustum, depth correction, light bias/atlas,
+    Mesa `util_invert_mat4x4`, frustum plane extraction + endpoints,
+    jitter, fit-AABB, `Transform3D` conversion, stereo
+    `create_combined_projection`), `Color` (full `color.h/.cpp`
+    minus String-tied APIs: packed 32/64-bit, hex/hex64, RGBE9995,
+    HSV, OK-HSL/OK-HSV via vendored `ok_color.h`, sRGB transfer,
+    blend, luminance, 8-bit accessors), `Vector3::slerp`/`outer`
+    (unblocked by `Basis`), `Plane::intersect_3`/`get_center`,
+    `Math::{round, floor, ceil, fmod, pow}`.
+    Next: rest of 1.2 (`Math::*` trig/rounding/`lerp` family),
+    1.3 strings, then Phase 2.
 
 ## Never do (standing constraints)
 

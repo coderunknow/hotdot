@@ -3,9 +3,9 @@
 //! This crate ports `core/math/*` from Godot 4.9-dev (commit `f2547cf`).
 //! Currently implemented: `Vector2`/`Vector2i`, `Vector3`/`Vector3i`,
 //! `Vector4`/`Vector4i`, `Rect2`/`Rect2i`, `AABB`, `Plane`,
-//! `Transform2D`, `Quaternion`, `Basis`, `Transform3D`, plus a growing
-//! set of `Math::*` free functions (`math.rs`) — each method documented
-//! with its upstream Godot name.
+//! `Transform2D`, `Quaternion`, `Basis`, `Transform3D`, `Projection`,
+//! `Color`, plus a growing set of `Math::*` free functions (`math.rs`)
+//! — each method documented with its upstream Godot name.
 //!
 //! Fidelity status: unit tests encode the documented Godot semantics;
 //! differential golden tests against the C++ baseline run per subsystem
@@ -23,7 +23,10 @@
 
 mod aabb;
 mod basis;
+mod color;
 mod math;
+mod ok_color;
+mod projection;
 mod plane;
 mod quaternion;
 mod rect;
@@ -35,13 +38,16 @@ mod vector4;
 
 pub use aabb::AABB;
 pub use basis::Basis;
+pub use color::Color;
 pub use math::{
-    acos, angle_difference, asin, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
-    fposmod, inverse_lerp, is_equal_approx, is_equal_approx_with_tol, is_finite, is_same,
-    is_zero_approx, lerp, lerp_angle, posmod_i64, rad_to_deg, remap, signf, smoothstep, snapped,
-    wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12, UNIT_EPSILON,
+    acos, angle_difference, asin, ceil, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
+    floor, fmod, fposmod, inverse_lerp, is_equal_approx, is_equal_approx_with_tol, is_finite,
+    is_same, is_zero_approx, lerp, lerp_angle, posmod_i64, pow, rad_to_deg, remap, round, signf,
+    smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12,
+    UNIT_EPSILON,
 };
 pub use plane::Plane;
+pub use projection::{Planes, Projection};
 pub use quaternion::Quaternion;
 pub use rect::{Rect2, Rect2i};
 pub use transform2d::Transform2D;

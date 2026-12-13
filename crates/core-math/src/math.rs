@@ -215,6 +215,36 @@ pub fn signf(v: f32) -> f32 {
     }
 }
 
+/// Godot `Math::round` (`std::round`): half away from zero.
+#[inline]
+pub fn round(v: f32) -> f32 {
+    v.round()
+}
+
+/// Godot `Math::floor` (`std::floor`).
+#[inline]
+pub fn floor(v: f32) -> f32 {
+    v.floor()
+}
+
+/// Godot `Math::ceil` (`std::ceil`).
+#[inline]
+pub fn ceil(v: f32) -> f32 {
+    v.ceil()
+}
+
+/// Godot `Math::fmod` (`std::fmod`): truncated remainder, sign of `x`.
+#[inline]
+pub fn fmod(x: f32, y: f32) -> f32 {
+    x % y
+}
+
+/// Godot `Math::pow` (`std::pow`).
+#[inline]
+pub fn pow(x: f32, y: f32) -> f32 {
+    x.powf(y)
+}
+
 /// Godot `Math::asin` — always clamps to `[-π/2, π/2]`.
 #[inline]
 pub fn asin(x: f32) -> f32 {

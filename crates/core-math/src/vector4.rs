@@ -2,7 +2,9 @@
 //!
 //! Deferred pending source audit (documented in `lib.rs`): `is_*_approx`
 //! helpers, `MIN`/`MAX` constants.
-use core::ops::{Add, AddAssign, Div, DivAssign, Index, Mul, MulAssign, Neg, Sub, SubAssign};
+use core::ops::{
+    Add, AddAssign, Div, DivAssign, Index, IndexMut, Mul, MulAssign, Neg, Sub, SubAssign,
+};
 
 /// 4D vector using 32-bit floating-point coordinates (Godot `Vector4`).
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -390,6 +392,19 @@ impl Index<usize> for Vector4 {
             1 => &self.y,
             2 => &self.z,
             3 => &self.w,
+            _ => panic!("Vector4 index out of bounds: {index}"),
+        }
+    }
+}
+
+impl IndexMut<usize> for Vector4 {
+    #[inline]
+    fn index_mut(&mut self, index: usize) -> &mut f32 {
+        match index {
+            0 => &mut self.x,
+            1 => &mut self.y,
+            2 => &mut self.z,
+            3 => &mut self.w,
             _ => panic!("Vector4 index out of bounds: {index}"),
         }
     }
