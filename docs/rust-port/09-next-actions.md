@@ -248,4 +248,8 @@ the by-value form) and String-formatting APIs.
   changed `.rs` files (neighbors/behavior/rasterization) and a trailing
   blank line at EOF in this file (caught by `file_format.py`); same-SHA
   pass/failure pairs also show runner-side flakiness in prek setup.
-- Expected test count: 211 (205 geometry2d-inclusive + 6 interpolator).
+- Final round-3 test count: **219** (194 @ `24e9c6f` → +3 math gaps →
+  +8 geometry2d → +6 interpolator → +7 delaunay/triangulate → +1
+  epsilon regression). CI-verified through run `49280234154` @
+  `718da47`: fmt, clippy, tests ×3 OS, bench gate all success; 🔗 GHA
+  static checks success since `26c98b1`.
