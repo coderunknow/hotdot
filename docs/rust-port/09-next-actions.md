@@ -238,6 +238,12 @@ the by-value form) and String-formatting APIs.
   `Triangulate`/`Delaunay2D` sources.
 - **TransformInterpolator** ported (Method enum, find_method,
   interpolate transform_2d/3d/basis ± via_method, checksum; 6 tests).
+- **Delaunay2D + Triangulate** ported (Bowyer–Watson with super-triangle,
+  ear-clipping with relaxed retry) and wired into `Geometry2D::
+  triangulate_polygon` / `triangulate_delaunay` — the triangulation
+  deferral from the R2 matrix is cleared; snip counter is signed i32
+  (upstream int semantics; usize underflow + absurd_extreme_comparisons
+  caught in CI).
 - GHA static-check root causes identified and fixed: codespell hits on
   changed `.rs` files (neighbors/behavior/rasterization) and a trailing
   blank line at EOF in this file (caught by `file_format.py`); same-SHA
