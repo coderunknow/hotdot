@@ -351,6 +351,252 @@ pub fn cubic_interpolate_in_time(
     lerp(b1, b2, w_final)
 }
 
+/// Godot `Math::fract` — fractional part (`value - floor(value)`).
+#[inline]
+pub fn fract(value: f32) -> f32 {
+    value - floor(value)
+}
+
+/// Godot `Math::cubic_interpolate_angle` — folds pre/to/post through the
+/// shortest path around the circle before the cubic blend.
+#[inline]
+pub fn cubic_interpolate_angle(from: f32, to: f32, pre: f32, post: f32, weight: f32) -> f32 {
+    let from_rot = from % TAU;
+    let pre_diff = (pre - from_rot) % TAU;
+    let pre_rot = from_rot + (2.0 * pre_diff) % TAU - pre_diff;
+    let to_diff = (to - from_rot) % TAU;
+    let to_rot = from_rot + (2.0 * to_diff) % TAU - to_diff;
+    let post_diff = (post - to_rot) % TAU;
+    let post_rot = to_rot + (2.0 * post_diff) % TAU - post_diff;
+    cubic_interpolate(from_rot, to_rot, pre_rot, post_rot, weight)
+}
+
+/// Godot `Math::cubic_interpolate_angle_in_time` — angle-unfolded
+/// `cubic_interpolate_in_time`.
+#[inline]
+#[allow(clippy::too_many_arguments)]
+pub fn cubic_interpolate_angle_in_time(
+    from: f32,
+    to: f32,
+    pre: f32,
+    post: f32,
+    weight: f32,
+    to_t: f32,
+    pre_t: f32,
+    post_t: f32,
+) -> f32 {
+    let from_rot = from % TAU;
+    let pre_diff = (pre - from_rot) % TAU;
+    let pre_rot = from_rot + (2.0 * pre_diff) % TAU - pre_diff;
+    let to_diff = (to - from_rot) % TAU;
+    let to_rot = from_rot + (2.0 * to_diff) % TAU - to_diff;
+    let post_diff = (post - to_rot) % TAU;
+    let post_rot = to_rot + (2.0 * post_diff) % TAU - post_diff;
+    cubic_interpolate_in_time(
+        from_rot,
+        to_rot,
+        pre_rot,
+        post_rot,
+        weight,
+        to_t,
+        pre_t,
+        post_t,
+    )
+}
+
+/// Godot `Math::move_toward`.
+#[inline]
+pub fn move_toward(from: f32, to: f32, delta: f32) -> f32 {
+    if (to - from).abs() <= delta {
+        to
+    } else {
+        from + signf(to - from) * delta
+    }
+}
+
+/// Godot `Math::rotate_toward` — signed shortest-path step; a negative
+/// `delta` never moves further than π away from `to` (upstream clamp).
+#[inline]
+pub fn rotate_toward(from: f32, to: f32, delta: f32) -> f32 {
+    let difference = angle_difference(from, to);
+    let abs_difference = difference.abs();
+    let sign = if difference >= 0.0 { 1.0 } else { -1.0 };
+    from + delta.clamp(abs_difference - PI, abs_difference) * sign
+}
+
+/// Godot `Math::pingpong` — triangle wave in `[0, length]`.
+#[inline]
+pub fn pingpong(value: f32, length: f32) -> f32 {
+    if length != 0.0 {
+        (fract((value - length) / (length * 2.0)) * length * 2.0 - length).abs()
+    } else {
+        0.0
+    }
+}
+
+/// Godot `Math::db_to_linear` (upstream `ln(10)/20` constant, f32-rounded).
+#[inline]
+pub fn db_to_linear(db: f32) -> f32 {
+    exp(db * 0.115129255)
+}
+
+/// Godot `Math::linear_to_db` (upstream `20/ln(10)` constant, f32-rounded).
+#[inline]
+pub fn linear_to_db(linear: f32) -> f32 {
+    log(linear) * 8.6858896
+}
+
+/// Godot `Math::division_no_overflow` (i64): `den == -1` wraps instead of
+/// panicking on `i64::MIN / -1` (upstream casts through `uint64_t`).
+#[inline]
+pub fn division_no_overflow(num: i64, den: i64) -> i64 {
+    if den == -1 {
+        num.wrapping_neg()
+    } else {
+        num / den
+    }
+}
+
+/// Godot `Math::modulo_no_overflow` (i64): `den == -1` yields `0`.
+#[inline]
+pub fn modulo_no_overflow(num: i64, den: i64) -> i64 {
+    if den == -1 {
+        0
+    } else {
+        num % den
+    }
+}
+
+/// Godot `Math::division_round_up` (i64 overload; upstream uses an `i32`
+/// offset here — the value is `-1`/`1`, so the width does not matter).
+#[inline]
+pub fn division_round_up(num: i64, den: i64) -> i64 {
+    let offset = if num < 0 && den < 0 { 1 } else { -1 };
+    (num + den + offset) / den
+}
+
+/// Godot `Math::snap_scalar`.
+#[inline]
+pub fn snap_scalar(offset: f32, step: f32, target: f32) -> f32 {
+    if step != 0.0 {
+        snapped(target - offset, step) + offset
+    } else {
+        target
+    }
+}
+
+/// Godot `Math::snap_scalar_separation` — snap to `step + separation`
+/// grid, then pick the candidate closer to `target`.
+#[inline]
+pub fn snap_scalar_separation(offset: f32, step: f32, target: f32, separation: f32) -> f32 {
+    if step != 0.0 {
+        let a = snapped(target - offset, step + separation) + offset;
+        let mut b = a;
+        if target >= 0.0 {
+            b -= separation;
+        } else {
+            b += step;
+        }
+        if (target - a).abs() < (target - b).abs() {
+            a
+        } else {
+            b
+        }
+    } else {
+        target
+    }
+}
+
+/// Godot `Math::fast_ftoi` — `std::rint` semantics (round half to even).
+#[inline]
+pub fn fast_ftoi(value: f32) -> i32 {
+    value.round_ties_even() as i32
+}
+
+/// Godot `Math::sin`.
+#[inline]
+pub fn sin(x: f32) -> f32 {
+    x.sin()
+}
+
+/// Godot `Math::cos`.
+#[inline]
+pub fn cos(x: f32) -> f32 {
+    x.cos()
+}
+
+/// Godot `Math::tan`.
+#[inline]
+pub fn tan(x: f32) -> f32 {
+    x.tan()
+}
+
+/// Godot `Math::atan`.
+#[inline]
+pub fn atan(x: f32) -> f32 {
+    x.atan()
+}
+
+/// Godot `Math::exp`.
+#[inline]
+pub fn exp(x: f32) -> f32 {
+    x.exp()
+}
+
+/// Godot `Math::log` (natural logarithm).
+#[inline]
+pub fn log(x: f32) -> f32 {
+    x.ln()
+}
+
+/// Godot `Math::sqrt`.
+#[inline]
+pub fn sqrt(x: f32) -> f32 {
+    x.sqrt()
+}
+
+/// Godot `Math::abs`.
+#[inline]
+pub fn abs(x: f32) -> f32 {
+    x.abs()
+}
+
+/// Godot `Math::sinh`.
+#[inline]
+pub fn sinh(x: f32) -> f32 {
+    x.sinh()
+}
+
+/// Godot `Math::cosh`.
+#[inline]
+pub fn cosh(x: f32) -> f32 {
+    x.cosh()
+}
+
+/// Godot `Math::tanh`.
+#[inline]
+pub fn tanh(x: f32) -> f32 {
+    x.tanh()
+}
+
+/// Godot `Math::asinh`.
+#[inline]
+pub fn asinh(x: f32) -> f32 {
+    x.asinh()
+}
+
+/// Godot `Math::acosh`.
+#[inline]
+pub fn acosh(x: f32) -> f32 {
+    x.acosh()
+}
+
+/// Godot `Math::atanh`.
+#[inline]
+pub fn atanh(x: f32) -> f32 {
+    x.atanh()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -427,5 +673,67 @@ mod tests {
         // 0.5*(0 + 10*0.5 + (40-20)*0.25 + (10-30+20)*0.125) = 5.0
         let mid = cubic_interpolate(0.0, 10.0, -10.0, 20.0, 0.5);
         assert!((mid - 5.0).abs() <= EPS);
+    }
+
+    #[test]
+    fn angle_cubic_and_move_toward() {
+        // Small angles: the unfold leaves the plain cubic unchanged.
+        let a = cubic_interpolate_angle(0.0, 0.5, 0.0, 1.0, 0.5);
+        let b = cubic_interpolate(0.0, 0.5, 0.0, 1.0, 0.5);
+        assert!((a - b).abs() <= EPS);
+        // Finite across a wrap (350° → 10° neighborhood).
+        let v = cubic_interpolate_angle(6.1, 0.17, 6.0, 0.3, 0.5);
+        assert!(v.is_finite());
+        // move_toward steps by delta, clamps at target, honors sign.
+        assert!((move_toward(0.0, 10.0, 3.0) - 3.0).abs() <= EPS);
+        assert!((move_toward(0.0, 10.0, 30.0) - 10.0).abs() <= EPS);
+        assert!((move_toward(0.0, -10.0, 3.0) + 3.0).abs() <= EPS);
+    }
+
+    #[test]
+    fn rotate_toward_paths() {
+        let from = deg_to_rad(350.0);
+        let to = deg_to_rad(10.0);
+        // Partial step moves along the shortest (+) path.
+        let r = rotate_toward(from, to, 0.1);
+        assert!((r - (from + 0.1)).abs() <= EPS);
+        // delta larger than the gap lands exactly on `to`.
+        let r2 = rotate_toward(from, to, 1.0);
+        assert!(angle_difference(r2, to).abs() <= EPS);
+        // Negative delta steps the other way (shortest path sign).
+        let r3 = rotate_toward(from, to, -0.1);
+        assert!((r3 - (from - 0.1)).abs() <= EPS);
+    }
+
+    #[test]
+    fn pingpong_fract_and_db() {
+        assert!((fract(3.25) - 0.25).abs() <= EPS);
+        assert!((fract(-3.25) - 0.75).abs() <= EPS); // floor(-3.25) = -4
+        assert!((pingpong(3.0, 2.0) - 1.0).abs() <= EPS);
+        assert!((pingpong(-1.0, 2.0) - 1.0).abs() <= EPS);
+        assert_eq!(pingpong(5.0, 0.0), 0.0);
+        assert!((db_to_linear(0.0) - 1.0).abs() <= EPS);
+        assert!(linear_to_db(1.0).abs() <= EPS);
+        assert!((linear_to_db(db_to_linear(6.0)) - 6.0).abs() <= 0.001);
+    }
+
+    #[test]
+    fn integer_and_snap_helpers() {
+        // den == -1 must not panic (i64::MIN / -1 would overflow).
+        assert_eq!(division_no_overflow(i64::MIN, -1), i64::MIN);
+        assert_eq!(division_no_overflow(7, -2), -3);
+        assert_eq!(modulo_no_overflow(7, -1), 0);
+        assert_eq!(modulo_no_overflow(7, -2), 1);
+        assert_eq!(division_round_up(7, 2), 4);
+        assert_eq!(division_round_up(-7, 2), -3);
+        assert_eq!(division_round_up(-7, -2), 4);
+        assert_eq!(division_round_up(0, 5), 0);
+        // Round half to even (std::rint).
+        assert_eq!(fast_ftoi(2.5), 2);
+        assert_eq!(fast_ftoi(3.5), 4);
+        assert!((snap_scalar(0.0, 0.5, 1.3) - 1.5).abs() <= EPS);
+        assert!((snap_scalar(1.0, 0.0, 7.0) - 7.0).abs() <= EPS);
+        let s = snap_scalar_separation(0.0, 1.0, 3.0, 0.25);
+        assert!((s - 2.5).abs() <= EPS);
     }
 }
