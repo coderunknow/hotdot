@@ -14,9 +14,9 @@
 
 use std::collections::HashMap;
 
+use crate::math::is_zero_approx;
 use crate::math::CMP_EPSILON;
 use crate::math::CMP_POINT_IN_PLANE_EPSILON;
-use crate::math::is_zero_approx;
 use crate::plane::Plane;
 use crate::vector2::Vector2;
 use crate::vector3::Vector3;
