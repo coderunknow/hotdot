@@ -2064,7 +2064,7 @@ impl FastNoiseLiteEngine {
                 ys,
             ),
             zs,
-        ) * (1.0 / (1.5 * 1.5 * 1.5)),
+        ) * (1.0 / (1.5 * 1.5 * 1.5))
     }
 
     fn single_value_2d(&self, seed: i32, x: f32, y: f32) -> f32 {
