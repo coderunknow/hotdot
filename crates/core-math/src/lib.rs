@@ -62,7 +62,7 @@ pub use geometry3d::{
     point_in_projected_triangle, ray_intersects_triangle, segment_intersects_convex,
     segment_intersects_cylinder, segment_intersects_sphere, segment_intersects_triangle,
     tetrahedralize_delaunay, triangle_get_barycentric_coords, triangle_sphere_intersection_test,
-    MeshData, MeshEdge, MeshFace,
+    wrap_geometry, MeshData, MeshEdge, MeshFace,
 };
 pub use math::{
     abs, acos, acosh, angle_difference, asin, asinh, atan, atan2, atanh, ceil, cos, cosh,
