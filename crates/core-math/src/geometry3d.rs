@@ -13,6 +13,8 @@
 
 use std::collections::HashMap;
 
+use crate::aabb::AABB;
+use crate::face3::Face3;
 use crate::math::is_zero_approx;
 use crate::math::CMP_EPSILON;
 use crate::math::CMP_POINT_IN_PLANE_EPSILON;
@@ -1128,15 +1130,7 @@ fn plot_face(
             for k in 0..div_z {
                 let (new_z, new_len_z) = split_div(k, div_z, z, len_z);
                 plot_face(
-                    cells,
-                    new_x,
-                    new_y,
-                    new_z,
-                    new_len_x,
-                    new_len_y,
-                    new_len_z,
-                    voxelsize,
-                    face,
+                    cells, new_x, new_y, new_z, new_len_x, new_len_y, new_len_z, voxelsize, face,
                     dims,
                 );
             }
@@ -1211,7 +1205,7 @@ fn mark_outside(cells: &mut [u8], dims: [i32; 3], start: [i32; 3]) {
             continue;
         }
         let mut next = p;
-        let mut prev;
+        let prev;
         match c & CELL_STEP_MASK {
             CELL_STEP_Y_POS => {
                 next[1] += 1;
@@ -1385,16 +1379,7 @@ pub fn wrap_geometry(p_array: &[Face3]) -> (Vec<Face3>, f32) {
             *vertex -= global_aabb.position;
         }
         plot_face(
-            &mut cells,
-            0,
-            0,
-            0,
-            div_x,
-            div_y,
-            div_z,
-            voxelsize,
-            &f,
-            dims,
+            &mut cells, 0, 0, 0, div_x, div_y, div_z, voxelsize, &f, dims,
         );
     }
 
