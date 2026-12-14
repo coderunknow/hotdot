@@ -248,8 +248,17 @@ the by-value form) and String-formatting APIs.
   changed `.rs` files (neighbors/behavior/rasterization) and a trailing
   blank line at EOF in this file (caught by `file_format.py`); same-SHA
   pass/failure pairs also show runner-side flakiness in prek setup.
-- Final round-3 test count: **219** (194 @ `24e9c6f` → +3 math gaps →
-  +8 geometry2d → +6 interpolator → +7 delaunay/triangulate → +1
-  epsilon regression). CI-verified through run `49280234154` @
-  `718da47`: fmt, clippy, tests ×3 OS, bench gate all success; 🔗 GHA
+- Round-3 test count: **218** (verified by `git grep` at every step:
+  194 @ `24e9c6f` → +3 math gaps → +8 geometry2d → +6 interpolator →
+  +7 delaunay/triangulate; the epsilon regression *extended* an
+  existing geometry2d test rather than adding a fn — an earlier "219"
+  note here mis-derived it). CI-verified through run `49281734120` @
+  `d37a74b`: fmt, clippy, tests ×3 OS, bench gate all success; 🔗 GHA
   static checks success since `26c98b1`.
+- Round-4 (geometry3d build_*): test count **220** @ `b4c1ef3`
+  (`build_planes_families` + `compute_convex_mesh_points_box`),
+  run `49291097410` all jobs success (fmt, clippy, tests ×3 OS, bench
+  gate). Two CI fix cycles en route: clippy `needless_range_loop` in
+  the rejection loop (enumerate) and `identity-op` on `2 * 1` in test
+  literals, plus a wrong capsule-plane literal (8 → 12) caught by the
+  ubuntu/windows test jobs.
