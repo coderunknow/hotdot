@@ -830,18 +830,19 @@ pub fn division_round_up_i32(num: i32, den: i32) -> i32 {
     (num + den + offset) / den
 }
 
-/// Godot `Math::division_round_up` (u32 overload). Upstream assumes
-/// `num + den` does not overflow (documented there).
+/// Godot `Math::division_round_up` (u32 overload). Upstream computes
+/// `(num + den - 1) / den` and assumes `num + den` does not overflow;
+/// `div_ceil` is the overflow-safe equivalent for unsigned values.
 #[inline]
 pub fn division_round_up_u32(num: u32, den: u32) -> u32 {
-    (num + den - 1) / den
+    num.div_ceil(den)
 }
 
-/// Godot `Math::division_round_up` (u64 overload; same no-overflow
-/// assumption as upstream).
+/// Godot `Math::division_round_up` (u64 overload; overflow-safe `div_ceil`
+/// equivalent of the upstream `+ den - 1` formula).
 #[inline]
 pub fn division_round_up_u64(num: u64, den: u64) -> u64 {
-    (num + den - 1) / den
+    num.div_ceil(den)
 }
 
 #[cfg(test)]
@@ -1052,8 +1053,7 @@ mod tests {
         assert!(half_to_float(0xfc00).is_infinite());
         assert!(half_to_float(0xfc00).is_sign_negative());
         assert!(half_to_float(0x7e00).is_nan()); // NaN payload kept.
-        // Subnormal 2^-24 normalizes in f32.
-        let sub = half_to_float(0x0001);
+        let sub = half_to_float(0x0001); // Subnormal 2^-24 normalizes in f32.
         assert!(sub > 0.0 && sub < 1e-6);
         // make_half_float: exact encodings + specials.
         assert_eq!(make_half_float(1.0), 0x3c00);

@@ -25,6 +25,7 @@ mod aabb;
 mod basis;
 mod color;
 mod face3;
+mod geometry2d;
 mod geometry3d;
 mod math;
 mod ok_color;
@@ -45,6 +46,7 @@ pub use aabb::AABB;
 pub use basis::Basis;
 pub use color::Color;
 pub use face3::Face3;
+pub use geometry2d::Geometry2D;
 pub use geometry3d::{
     clip_polygon, get_closest_distance_between_segments, get_closest_point_to_segment,
     get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
