@@ -505,6 +505,122 @@ pub fn snap_scalar_separation(offset: f32, step: f32, target: f32, separation: f
 pub fn fast_ftoi(value: f32) -> i32 {
     value.round_ties_even() as i32
 }
+/// Godot `Math::ease` — easing curve for `x` in `[0, 1]` (inputs are
+/// clamped): `c > 1` power-out, `0 < c < 1` power-in, `c < 0` inout
+/// (half-and-half), `c == 0` returns `0.0` — upstream's
+/// `// no ease (raw)` branch, quirk preserved verbatim.
+#[inline]
+pub fn ease(x: f32, c: f32) -> f32 {
+    let x = if x < 0.0 {
+        0.0
+    } else if x > 1.0 {
+        1.0
+    } else {
+        x
+    };
+    if c > 0.0 {
+        if c < 1.0 {
+            1.0 - pow(1.0 - x, 1.0 / c)
+        } else {
+            pow(x, c)
+        }
+    } else if c < 0.0 {
+        // Inout ease.
+        if x < 0.5 {
+            pow(x * 2.0, -c) * 0.5
+        } else {
+            (1.0 - pow(1.0 - (x - 0.5) * 2.0, -c)) * 0.5 + 0.5
+        }
+    } else {
+        0.0 // Upstream: `return 0; // no ease (raw)`.
+    }
+}
+
+/// Godot `Math::step_decimals` — decimal places needed to represent the
+/// fractional part of `step` (editor step precision; f32 per ADR-010).
+#[inline]
+pub fn step_decimals(step: f32) -> i32 {
+    // Somehow compensate for floating point error (upstream table).
+    const SD: [f32; 10] = [
+        0.9999,
+        0.09999,
+        0.009999,
+        0.0009999,
+        0.00009999,
+        0.000009999,
+        0.0000009999,
+        0.00000009999,
+        0.000000009999,
+        0.0000000009999,
+    ];
+    let abs = step.abs();
+    let decs = abs - abs.trunc(); // Strip away integer part.
+    for (i, &sd) in SD.iter().enumerate() {
+        if decs >= sd {
+            return i as i32;
+        }
+    }
+    0
+}
+
+/// Godot `Math::range_step_decimals` — editor float ranges; a step of 0
+/// means no decimal limit (`16` = `String::num` max).
+#[inline]
+pub fn range_step_decimals(step: f32) -> i32 {
+    if step < 0.0000000000001 {
+        16
+    } else {
+        step_decimals(step)
+    }
+}
+
+/// Godot `Math::larger_prime` — smallest table prime strictly greater
+/// than `val`; `0` when the table is exhausted (upstream `ERR_FAIL`,
+/// silent per convention).
+#[inline]
+pub fn larger_prime(val: u32) -> u32 {
+    const PRIMES: [u32; 30] = [
+        5,
+        13,
+        23,
+        47,
+        97,
+        193,
+        389,
+        769,
+        1543,
+        3079,
+        6151,
+        12289,
+        24593,
+        49157,
+        98317,
+        196613,
+        393241,
+        786433,
+        1572869,
+        3145739,
+        6291469,
+        12582917,
+        25165843,
+        50331653,
+        100663319,
+        201326611,
+        402653189,
+        805306457,
+        1610612741,
+        0, // Sentinel (upstream ERR_FAIL).
+    ];
+    for &p in PRIMES.iter() {
+        if p == 0 {
+            return 0;
+        }
+        if p > val {
+            return p;
+        }
+    }
+    0
+}
 
 /// Godot `Math::sin`.
 #[inline]
@@ -728,5 +844,36 @@ mod tests {
         assert!((snap_scalar(1.0, 0.0, 7.0) - 7.0).abs() <= EPS);
         let s = snap_scalar_separation(0.0, 1.0, 3.0, 0.25);
         assert!((s - 2.5).abs() <= EPS);
+    }
+
+    #[test]
+    fn ease_curves_and_clamp() {
+        // Power-out (c > 1): 0.5^2 = 0.25.
+        assert!((ease(0.5, 2.0) - 0.25).abs() <= EPS);
+        // Power-in (0 < c < 1): 1 - (1-0.5)^2 = 0.75.
+        assert!((ease(0.5, 0.5) - 0.75).abs() <= EPS);
+        // Inout (c < 0): symmetric around the midpoint.
+        assert!((ease(0.25, -1.0) - 0.25).abs() <= EPS);
+        assert!((ease(0.75, -1.0) - 0.75).abs() <= EPS);
+        // Upstream quirk: c == 0 → 0 (`// no ease (raw)`).
+        assert_eq!(ease(0.5, 0.0), 0.0);
+        // Inputs clamp to [0, 1].
+        assert_eq!(ease(-1.0, 1.0), 0.0);
+        assert_eq!(ease(2.0, 1.0), 1.0);
+    }
+
+    #[test]
+    fn decimal_steps_and_primes() {
+        assert_eq!(step_decimals(1.0), 0);
+        assert_eq!(step_decimals(2.5), 1);
+        assert_eq!(step_decimals(0.05), 2);
+        assert_eq!(step_decimals(0.001), 3);
+        assert_eq!(range_step_decimals(0.0), 16);
+        assert_eq!(range_step_decimals(1e-14), 16);
+        assert_eq!(range_step_decimals(0.001), 3);
+        assert_eq!(larger_prime(4), 5);
+        assert_eq!(larger_prime(5), 13);
+        assert_eq!(larger_prime(1610612740), 1610612741);
+        assert_eq!(larger_prime(1610612741), 0); // Table exhausted.
     }
 }
