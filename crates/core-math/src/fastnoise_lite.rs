@@ -795,6 +795,7 @@ impl FastNoiseLiteEngine {
         xd * xg + yd * yg
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn grad_coord_3d(
         &self,
         seed: i32,
@@ -856,6 +857,7 @@ impl FastNoiseLiteEngine {
         (value * xgo, value * ygo)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn grad_coord_dual_3d(
         &self,
         seed: i32,
@@ -2024,6 +2026,7 @@ impl FastNoiseLiteEngine {
 
         // One cubic row along x at (y, z). Upstream inlines the four
         // val_coord calls into every CubicLerp argument.
+    #[allow(clippy::too_many_arguments)]
         fn vc(seed: i32, xs: f32, x0: i32, x1: i32, x2: i32, x3: i32, y: i32, z: i32) -> f32 {
             FastNoiseLiteEngine::cubic_lerp(
                 FastNoiseLiteEngine::val_coord_3d(seed, x0, y, z),
@@ -2175,6 +2178,7 @@ impl FastNoiseLiteEngine {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn do_single_domain_warp_3d(
         &self,
         seed: i32,
@@ -2365,6 +2369,7 @@ impl FastNoiseLiteEngine {
         *yr += Self::lerp(ly0x, ly1x, ys) * warp_amp;
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn single_domain_warp_basic_grid_3d(
         &self,
         seed: i32,
