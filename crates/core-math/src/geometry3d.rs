@@ -822,10 +822,10 @@ pub fn compute_convex_mesh_points(planes: &[Plane]) -> Vec<Vector3> {
                     // Any *other* plane excluding it (wrong side) discards
                     // the point.
                     let mut excluded = false;
-                    for n in 0..count {
+                    for (n, plane) in planes.iter().enumerate() {
                         if n != i && n != j && n != k {
-                            let dp = planes[n].normal.dot(point);
-                            if dp - planes[n].d > CMP_EPSILON {
+                            let dp = plane.normal.dot(point);
+                            if dp - plane.d > CMP_EPSILON {
                                 excluded = true;
                                 break;
                             }
