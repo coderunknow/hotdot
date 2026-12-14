@@ -3247,8 +3247,8 @@ impl FastNoiseLiteEngine {
                         let hash = Self::hash_2d(seed, x_primed, y_primed);
                         let idx = hash & (255 << 1);
                         let vec_x = (xi as f32 - x) + RAND_VECS_2D[idx as usize] * cellular_jitter;
-                        let vec_y = (yi as f32 - y)
-                            + RAND_VECS_2D[(idx | 1) as usize] * cellular_jitter;
+                        let vec_y =
+                            (yi as f32 - y) + RAND_VECS_2D[(idx | 1) as usize] * cellular_jitter;
                         let new_distance = vec_x * vec_x + vec_y * vec_y;
                         distance1 =
                             Self::fast_max(Self::fast_min(distance1, new_distance), distance0);
@@ -3268,8 +3268,8 @@ impl FastNoiseLiteEngine {
                         let hash = Self::hash_2d(seed, x_primed, y_primed);
                         let idx = hash & (255 << 1);
                         let vec_x = (xi as f32 - x) + RAND_VECS_2D[idx as usize] * cellular_jitter;
-                        let vec_y = (yi as f32 - y)
-                            + RAND_VECS_2D[(idx | 1) as usize] * cellular_jitter;
+                        let vec_y =
+                            (yi as f32 - y) + RAND_VECS_2D[(idx | 1) as usize] * cellular_jitter;
                         let new_distance = Self::fast_abs(vec_x) + Self::fast_abs(vec_y);
                         distance1 =
                             Self::fast_max(Self::fast_min(distance1, new_distance), distance0);
@@ -3289,8 +3289,8 @@ impl FastNoiseLiteEngine {
                         let hash = Self::hash_2d(seed, x_primed, y_primed);
                         let idx = hash & (255 << 1);
                         let vec_x = (xi as f32 - x) + RAND_VECS_2D[idx as usize] * cellular_jitter;
-                        let vec_y = (yi as f32 - y)
-                            + RAND_VECS_2D[(idx | 1) as usize] * cellular_jitter;
+                        let vec_y =
+                            (yi as f32 - y) + RAND_VECS_2D[(idx | 1) as usize] * cellular_jitter;
                         let new_distance = (Self::fast_abs(vec_x) + Self::fast_abs(vec_y))
                             + (vec_x * vec_x + vec_y * vec_y);
                         distance1 =
@@ -3332,10 +3332,10 @@ impl FastNoiseLiteEngine {
                     let hash = Self::hash_3d(seed, x_primed, y_primed, z_primed);
                     let idx = hash & (255 << 2);
                     let vec_x = (xi as f32 - x) + RAND_VECS_3D[idx as usize] * cellular_jitter;
-                    let vec_y = (yi as f32 - y)
-                        + RAND_VECS_3D[(idx | 1) as usize] * cellular_jitter;
-                    let vec_z = (zi as f32 - z)
-                        + RAND_VECS_3D[(idx | 2) as usize] * cellular_jitter;
+                    let vec_y =
+                        (yi as f32 - y) + RAND_VECS_3D[(idx | 1) as usize] * cellular_jitter;
+                    let vec_z =
+                        (zi as f32 - z) + RAND_VECS_3D[(idx | 2) as usize] * cellular_jitter;
                     let new_distance = match self.cellular_distance_function {
                         CellularDistanceFunction::Manhattan => {
                             Self::fast_abs(vec_x) + Self::fast_abs(vec_y) + Self::fast_abs(vec_z)
