@@ -1097,42 +1097,37 @@ fn split_div(i: i32, div: i32, v: i32, len: i32) -> (i32, i32) {
 /// SOLID (Godot `_plot_face`).
 fn plot_face(
     cells: &mut [u8],
-    x: i32,
-    y: i32,
-    z: i32,
-    len_x: i32,
-    len_y: i32,
-    len_z: i32,
+    origin: [i32; 3],
+    len: [i32; 3],
     voxelsize: Vector3,
     face: &Face3,
     dims: [i32; 3],
 ) {
     let mut aabb = AABB {
-        position: Vector3::new(x as f32, y as f32, z as f32),
-        size: Vector3::new(len_x as f32, len_y as f32, len_z as f32),
+        position: Vector3::new(origin[0] as f32, origin[1] as f32, origin[2] as f32),
+        size: Vector3::new(len[0] as f32, len[1] as f32, len[2] as f32),
     };
     aabb.position *= voxelsize;
     aabb.size *= voxelsize;
     if !face.intersects_aabb(aabb) {
         return;
     }
-    if len_x == 1 && len_y == 1 && len_z == 1 {
-        cells[cell_index(x, y, z, dims)] = CELL_SOLID;
+    if len == [1, 1, 1] {
+        cells[cell_index(origin[0], origin[1], origin[2], dims)] = CELL_SOLID;
         return;
     }
-    let div_x = if len_x > 1 { 2 } else { 1 };
-    let div_y = if len_y > 1 { 2 } else { 1 };
-    let div_z = if len_z > 1 { 2 } else { 1 };
-    for i in 0..div_x {
-        let (new_x, new_len_x) = split_div(i, div_x, x, len_x);
-        for j in 0..div_y {
-            let (new_y, new_len_y) = split_div(j, div_y, y, len_y);
-            for k in 0..div_z {
-                let (new_z, new_len_z) = split_div(k, div_z, z, len_z);
-                plot_face(
-                    cells, new_x, new_y, new_z, new_len_x, new_len_y, new_len_z, voxelsize, face,
-                    dims,
-                );
+    let div = [
+        if len[0] > 1 { 2 } else { 1 },
+        if len[1] > 1 { 2 } else { 1 },
+        if len[2] > 1 { 2 } else { 1 },
+    ];
+    for i in 0..div[0] {
+        let (ox, lx) = split_div(i, div[0], origin[0], len[0]);
+        for j in 0..div[1] {
+            let (oy, ly) = split_div(j, div[1], origin[1], len[1]);
+            for k in 0..div[2] {
+                let (oz, lz) = split_div(k, div[2], origin[2], len[2]);
+                plot_face(cells, [ox, oy, oz], [lx, ly, lz], voxelsize, face, dims);
             }
         }
     }
@@ -1205,34 +1200,33 @@ fn mark_outside(cells: &mut [u8], dims: [i32; 3], start: [i32; 3]) {
             continue;
         }
         let mut next = p;
-        let prev;
-        match c & CELL_STEP_MASK {
+        let prev = match c & CELL_STEP_MASK {
             CELL_STEP_Y_POS => {
                 next[1] += 1;
-                prev = CELL_PREV_Y_NEG;
+                CELL_PREV_Y_NEG
             }
             CELL_STEP_Y_NEG => {
                 next[1] -= 1;
-                prev = CELL_PREV_Y_POS;
+                CELL_PREV_Y_POS
             }
             CELL_STEP_X_POS => {
                 next[0] += 1;
-                prev = CELL_PREV_X_NEG;
+                CELL_PREV_X_NEG
             }
             CELL_STEP_X_NEG => {
                 next[0] -= 1;
-                prev = CELL_PREV_X_POS;
+                CELL_PREV_X_POS
             }
             CELL_STEP_Z_POS => {
                 next[2] += 1;
-                prev = CELL_PREV_Z_NEG;
+                CELL_PREV_Z_NEG
             }
             CELL_STEP_Z_NEG => {
                 next[2] -= 1;
-                prev = CELL_PREV_Z_POS;
+                CELL_PREV_Z_POS
             }
             _ => return, // ERR_FAIL(): corrupt step
-        }
+        };
         if next[0] < 0
             || next[0] >= dims[0]
             || next[1] < 0
@@ -1379,7 +1373,7 @@ pub fn wrap_geometry(p_array: &[Face3]) -> (Vec<Face3>, f32) {
             *vertex -= global_aabb.position;
         }
         plot_face(
-            &mut cells, 0, 0, 0, div_x, div_y, div_z, voxelsize, &f, dims,
+            &mut cells, [0, 0, 0], [div_x, div_y, div_z], voxelsize, &f, dims,
         );
     }
 
