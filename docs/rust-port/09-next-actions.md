@@ -196,3 +196,15 @@
   geometry2d (triangulate/offset/boolean — clipper2 blocked: no
   crates.io access), BVH, ConvexHull/quick_hull, delaunay, Face3.
 
+## MathFuncs gap closure (2026-12-14, a841574, CI green)
+
+Ported from `math_funcs.h` @f2547cf: cubic_interpolate_angle(_in_time),
+move_toward, rotate_toward, pingpong, fract, db_to_linear/linear_to_db
+(f32-shortest constants — note `8.685889`, not the f64 digits),
+division/modulo_no_overflow, division_round_up (i64), snap_scalar(_separation),
+fast_ftoi (round-half-even), sin/cos/tan/atan/exp/log/sqrt/abs + hyperbolics.
+Still deferred (need math_funcs.cpp or new modules): ease, step_decimals,
+range_step_decimals, larger_prime, snap in .cpp, RNG family
+(seed/randomize/rand/randd/randf/randfn/rand_from_seed), modf (out-param),
+half-float conversions, i32/u32/u64 integer overloads.
+
