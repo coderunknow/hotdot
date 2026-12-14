@@ -54,7 +54,10 @@ pub use color::Color;
 pub use delaunay_2d::{Delaunay2D, Edge, Triangle};
 pub use delaunay_3d::{Delaunay3D, OutputSimplex};
 pub use face3::Face3;
-pub use fastnoise_lite::{FastNoiseLite, FastNoiseLiteEngine, Noise};
+pub use fastnoise_lite::{
+    CellularDistanceFunction, CellularReturnType, DomainWarpFractalType, DomainWarpType,
+    FastNoiseLite, FastNoiseLiteEngine, FractalType, Noise, NoiseType, RotationType3D,
+};
 pub use geometry2d::Geometry2D;
 pub use geometry3d::{
     build_box_planes, build_capsule_planes, build_convex_mesh, build_cylinder_planes,
