@@ -262,3 +262,32 @@ the by-value form) and String-formatting APIs.
   the rejection loop (enumerate) and `identity-op` on `2 * 1` in test
   literals, plus a wrong capsule-plane literal (8 → 12) caught by the
   ubuntu/windows test jobs.
+
+## Round R5-R7 snapshot (2026-12-14, ~14:30-17:15 UTC)
+
+- **R5 — QuickHull + MeshData**: `MeshData`/`MeshFace`/`MeshEdge`,
+  `optimize_vertices` (compact first-seen remap), `build_convex_mesh`
+  (half-space clipping; audit fix: edge `face_a`/`face_b` carry real
+  face ids — the C++ stores local vertex-slot indices), and
+  `QuickHull::build` (full incremental hull; `Vec` partition replaces
+  `List` semantics, `BTreeMap` for deterministic edge order, `Error`
+  → `Option`). 226 tests, run `49313536978` @ `f01164f` all jobs
+  success.
+- **R6 — Delaunay3D**: `Delaunay3D::tetrahedralize`
+  (Bowyer–Watson + 16³ acceleration grid; R128 → `f64` documented —
+  16-bit input quantization + 1e-10 slack sit far inside f64) and
+  `Geometry3D::tetrahedralize_delaunay` (flat index quadruples).
+  229 tests, run `49319482046` @ `20edde1` all jobs success.
+- **R7 — wrap_geometry + SDF/EDF**: `wrap_geometry` (`_plot_face`
+  octree, `_mark_outside` breadcrumb flood with packed step/prev
+  bits, `_build_faces`), `generate_edf` (Felzenszwalb 1D `edt`,
+  signed site difference — usize underflow caught by the test),
+  `generate_sdf8`. geometry_3d.h now fully ported except deprecated
+  pointer overloads. 232 tests; run `49341618671` @ `7300193`:
+  fmt/clippy/tests ubuntu+windows/bench success, macOS
+  capacity-cancelled (rerun API unavailable — next push retriggers).
+- Root causes fixed this session: rustfmt brace/use ordering
+  (`build_convex_mesh` placement, lowercase-before-`CMP_*`),
+  `is_zero_approx` free-fn for f32, dead-code cascade from a missing
+  `wrap_geometry` re-export, `too_many_arguments`/`needless_late_init`
+  in the wrap helpers, `identity-op`/`unnecessary_cast` in tests.
