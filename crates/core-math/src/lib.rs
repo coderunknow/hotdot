@@ -33,6 +33,7 @@ mod ok_color;
 mod plane;
 mod projection;
 mod quaternion;
+mod quick_hull;
 mod random_number_generator;
 mod random_pcg;
 mod rect;
@@ -52,13 +53,14 @@ pub use delaunay_2d::{Delaunay2D, Edge, Triangle};
 pub use face3::Face3;
 pub use geometry2d::Geometry2D;
 pub use geometry3d::{
-    build_box_planes, build_capsule_planes, build_cylinder_planes, build_sphere_planes,
-    clip_polygon, compute_convex_mesh_points, get_closest_distance_between_segments,
-    get_closest_point_to_segment, get_closest_point_to_segment_uncapped,
-    get_closest_points_between_segments, point_in_projected_triangle, ray_intersects_triangle,
-    segment_intersects_convex, segment_intersects_cylinder, segment_intersects_sphere,
-    segment_intersects_triangle, triangle_get_barycentric_coords,
-    triangle_sphere_intersection_test,
+    build_box_planes, build_capsule_planes, build_cylinder_planes, build_convex_mesh,
+    build_sphere_planes, clip_polygon, compute_convex_mesh_points,
+    get_closest_distance_between_segments, get_closest_point_to_segment,
+    get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
+    point_in_projected_triangle, ray_intersects_triangle, segment_intersects_convex,
+    segment_intersects_cylinder, segment_intersects_sphere, segment_intersects_triangle,
+    triangle_get_barycentric_coords, triangle_sphere_intersection_test, MeshData, MeshEdge,
+    MeshFace,
 };
 pub use math::{
     abs, acos, acosh, angle_difference, asin, asinh, atan, atan2, atanh, ceil, cos, cosh,
@@ -78,6 +80,7 @@ pub use math::{
 pub use plane::Plane;
 pub use projection::{Planes, Projection};
 pub use quaternion::Quaternion;
+pub use quick_hull::QuickHull;
 pub use random_number_generator::RandomNumberGenerator;
 pub use random_pcg::{
     rand, rand_from_seed, randd, randf, randfn, random, random_f64, random_i32, randomize, seed,

@@ -1,16 +1,18 @@
 //! `Geometry3D` — port of Godot `core/math/geometry_3d.h` +
-//! `geometry_3d.cpp` (segment intersection and closest-point queries).
+//! `geometry_3d.cpp` (segment intersection and closest-point queries,
+//! convex-mesh construction: `MeshData`, `build_convex_mesh`, the
+//! `build_*_planes` family, `compute_convex_mesh_points`).
 //!
 //! Porting conventions applied: `ERR_FAIL` messages are omitted and the
 //! silent early-returns/defaults are kept (degenerate segments yield
 //! `None`, an out-of-range cylinder axis yields `None`). Optional
 //! out-parameters become `Option`s: single-out functions return
 //! `Option<Vector3>`, dual-out functions `Option<(Vector3, Vector3)>`.
-//! Deferred: `wrap_geometry`, `build_convex_mesh`/`MeshData` (needs the
-//! `MeshData` struct), `MeshData::optimize_vertices`, SDF/EDF
-//! generation, `tetrahedralize_delaunay` (needs `delaunay_3d`), the
-//! `Face3`-based paths (Face3 not ported), and the deprecated
-//! pointer-overload variants.
+//! Deferred: `wrap_geometry` (voxel flood-fill port), SDF/EDF
+//! generation, `tetrahedralize_delaunay` (needs `delaunay_3d`), and
+//! the deprecated pointer-overload variants.
+
+use std::collections::HashMap;
 
 use crate::math::CMP_EPSILON;
 use crate::math::CMP_POINT_IN_PLANE_EPSILON;
@@ -841,6 +843,199 @@ pub fn compute_convex_mesh_points(planes: &[Plane]) -> Vec<Vector3> {
     points
 }
 
+/// Indexed convex mesh with per-face planes and edge adjacency (Godot
+/// `Geometry3D::MeshData`); [`MeshFace`]/[`MeshEdge`] are the upstream
+/// nested `MeshData::Face`/`MeshData::Edge` types.
+#[derive(Debug, Default, Clone)]
+pub struct MeshData {
+    /// Convex polygon faces: supporting plane + indices into
+    /// [`MeshData::vertices`], wound to match `plane.normal`.
+    pub faces: Vec<MeshFace>,
+    /// Undirected edges with the two incident face indices
+    /// (`-1` = unset, upstream contract).
+    pub edges: Vec<MeshEdge>,
+    /// Vertex pool referenced by `faces`/`edges`.
+    pub vertices: Vec<Vector3>,
+}
+
+/// One convex polygon face of a [`MeshData`] (Godot
+/// `Geometry3D::MeshData::Face`).
+#[derive(Debug, Clone)]
+pub struct MeshFace {
+    /// Supporting plane of the face.
+    pub plane: Plane,
+    /// Vertex indices into [`MeshData::vertices`].
+    pub indices: Vec<i32>,
+}
+
+/// One undirected edge of a [`MeshData`] (Godot
+/// `Geometry3D::MeshData::Edge`).
+#[derive(Debug, Clone)]
+pub struct MeshEdge {
+    /// First endpoint (lower index not required).
+    pub vertex_a: i32,
+    /// Second endpoint.
+    pub vertex_b: i32,
+    /// Incident face index (`-1` when unset).
+    pub face_a: i32,
+    /// Opposite incident face index (`-1` when unset).
+    pub face_b: i32,
+}
+
+impl MeshData {
+    /// Drops unreferenced vertices and renumbers all face/edge indices
+    /// into compact first-seen order (Godot
+    /// `MeshData::optimize_vertices`).
+    pub fn optimize_vertices(&mut self) {
+        let mut vtx_remap: HashMap<i32, i32> = HashMap::new();
+        for face in &mut self.faces {
+            for index in &mut face.indices {
+                let ni = match vtx_remap.get(index) {
+                    Some(&ni) => ni,
+                    None => {
+                        let ni = vtx_remap.len() as i32;
+                        vtx_remap.insert(*index, ni);
+                        ni
+                    }
+                };
+                *index = ni;
+            }
+        }
+        for edge in &mut self.edges {
+            for vertex in [&mut edge.vertex_a, &mut edge.vertex_b] {
+                let ni = match vtx_remap.get(vertex) {
+                    Some(&ni) => ni,
+                    None => {
+                        let ni = vtx_remap.len() as i32;
+                        vtx_remap.insert(*vertex, ni);
+                        ni
+                    }
+                };
+                *vertex = ni;
+            }
+        }
+        // Compact the pool: only referenced vertices survive, in
+        // first-seen order (upstream drops unreferenced entries).
+        let mut new_vertices = vec![Vector3::ZERO; vtx_remap.len()];
+        for (i, vertex) in self.vertices.iter().enumerate() {
+            if let Some(&ni) = vtx_remap.get(&(i as i32)) {
+                new_vertices[ni as usize] = *vertex;
+            }
+        }
+        self.vertices = new_vertices;
+    }
+}
+
+/// Builds a convex mesh from half-space intersections (Godot
+/// `Geometry3D::build_convex_mesh`): each plane is clipped against all
+/// others into a clockwise face. Audit fix over upstream: face edges
+/// store the actual face index in `MeshEdge::face_a`/`face_b` (the
+/// C++ writes the local vertex-slot index there).
+pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
+    let mut mesh = MeshData::default();
+    // Should compute this from the actual plane.
+    let subplane_size = 1024.0;
+    for (i, &p) in planes.iter().enumerate() {
+        let mut ref_axis = Vector3::new(0.0, 1.0, 0.0);
+        if p.normal.dot(ref_axis).abs() > 0.95 {
+            ref_axis = Vector3::new(0.0, 0.0, 1.0); // Change axis.
+        }
+        let right = p.normal.cross(ref_axis).normalized();
+        let up = p.normal.cross(right).normalized();
+        let center = p.get_center();
+        // Make a quad clockwise.
+        let mut vertices = vec![
+            center - up * subplane_size + right * subplane_size,
+            center - up * subplane_size - right * subplane_size,
+            center + up * subplane_size - right * subplane_size,
+            center + up * subplane_size + right * subplane_size,
+        ];
+        for (j, &clip) in planes.iter().enumerate() {
+            if j == i {
+                continue;
+            }
+            if clip.normal.dot(p.normal) > 0.95 {
+                continue;
+            }
+            if vertices.len() < 3 {
+                break;
+            }
+            let mut new_vertices = Vec::new();
+            for k in 0..vertices.len() {
+                let k_n = (k + 1) % vertices.len();
+                let edge0_a = vertices[k];
+                let edge1_a = vertices[k_n];
+                let dist0 = clip.distance_to(edge0_a);
+                let dist1 = clip.distance_to(edge1_a);
+                if dist0 <= 0.0 {
+                    // Behind plane.
+                    new_vertices.push(vertices[k]);
+                }
+                // Check for different sides and non coplanar.
+                if dist0 * dist1 < 0.0 {
+                    // Calculate intersection.
+                    let rel = edge1_a - edge0_a;
+                    let den = clip.normal.dot(rel);
+                    if den.is_zero_approx() {
+                        continue; // Point too short.
+                    }
+                    let dist = -(clip.normal.dot(edge0_a) - clip.d) / den;
+                    let inters = edge0_a + rel * dist;
+                    new_vertices.push(inters);
+                }
+            }
+            vertices = new_vertices;
+        }
+        if vertices.len() < 3 {
+            continue;
+        }
+        // Result is a clockwise face.
+        let mut face = MeshFace {
+            plane: p,
+            indices: Vec::new(),
+        };
+        for &vertex in &vertices {
+            let mut idx = -1;
+            for (k, &stored) in mesh.vertices.iter().enumerate() {
+                if stored.distance_to(vertex) < 0.001 {
+                    idx = k as i32;
+                    break;
+                }
+            }
+            if idx == -1 {
+                idx = mesh.vertices.len() as i32;
+                mesh.vertices.push(vertex);
+            }
+            face.indices.push(idx);
+        }
+        let face_id = mesh.faces.len() as i32;
+        for (j, &a) in face.indices.iter().enumerate() {
+            let b = face.indices[(j + 1) % face.indices.len()];
+            let mut found_idx = -1;
+            for (k, edge) in mesh.edges.iter().enumerate() {
+                if (edge.vertex_a == a && edge.vertex_b == b)
+                    || (edge.vertex_b == a && edge.vertex_a == b)
+                {
+                    found_idx = k as i32;
+                    break;
+                }
+            }
+            if found_idx >= 0 {
+                mesh.edges[found_idx as usize].face_b = face_id;
+                continue;
+            }
+            mesh.edges.push(MeshEdge {
+                vertex_a: a,
+                vertex_b: b,
+                face_a: face_id,
+                face_b: -1,
+            });
+        }
+        mesh.faces.push(face);
+    }
+    mesh
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1107,5 +1302,71 @@ mod tests {
             assert!((p.y.abs() - 1.0).abs() < 1e-4, "y {}", p.y);
             assert!((p.z.abs() - 1.0).abs() < 1e-4, "z {}", p.z);
         }
+    }
+
+    #[test]
+    fn build_convex_mesh_box() {
+        let mesh = build_convex_mesh(&build_box_planes(Vector3::ONE));
+        assert_eq!(mesh.faces.len(), 6, "one face per box side");
+        assert_eq!(mesh.vertices.len(), 8, "deduped corners");
+        assert_eq!(mesh.edges.len(), 12, "cube edge count");
+        // Audit-fix regression: face ids are real face indices, not
+        // local vertex slots (upstream bug), and every edge is shared
+        // by exactly two distinct faces.
+        for edge in mesh.edges.iter() {
+            assert!(
+                edge.face_a >= 0 && edge.face_a < mesh.faces.len() as i32,
+                "face_a {}",
+                edge.face_a
+            );
+            assert!(
+                edge.face_b >= 0 && edge.face_b < mesh.faces.len() as i32,
+                "face_b {}",
+                edge.face_b
+            );
+            assert_ne!(edge.face_a, edge.face_b);
+        }
+        for face in mesh.faces.iter() {
+            assert_eq!(face.indices.len(), 4, "quad side: {:?}", face.indices);
+        }
+    }
+
+    #[test]
+    fn optimize_vertices_remap() {
+        // Sparse first-seen order + one unreferenced vertex to drop.
+        let mut mesh = MeshData {
+            faces: vec![
+                MeshFace {
+                    plane: Plane::new(Vector3::new(0.0, 1.0, 0.0), 1.0),
+                    indices: vec![2, 0, 1],
+                },
+                MeshFace {
+                    plane: Plane::new(Vector3::new(0.0, -1.0, 0.0), 1.0),
+                    indices: vec![0, 2, 3],
+                },
+            ],
+            edges: vec![MeshEdge {
+                vertex_a: 3,
+                vertex_b: 1,
+                face_a: 0,
+                face_b: 1,
+            }],
+            vertices: vec![
+                Vector3::new(0.0, 0.0, 0.0),
+                Vector3::new(1.0, 0.0, 0.0),
+                Vector3::new(0.0, 0.0, 1.0),
+                Vector3::new(1.0, 0.0, 1.0),
+                Vector3::new(9.0, 9.0, 9.0), // never referenced
+            ],
+        };
+        mesh.optimize_vertices();
+        // First-seen: 2→0, 0→1, 1→2, then 3→3.
+        assert_eq!(mesh.faces[0].indices, vec![0, 1, 2]);
+        assert_eq!(mesh.faces[1].indices, vec![1, 0, 3]);
+        assert_eq!(mesh.edges[0].vertex_a, 3);
+        assert_eq!(mesh.edges[0].vertex_b, 2);
+        assert_eq!(mesh.vertices.len(), 4, "unreferenced vertex dropped");
+        assert_eq!(mesh.vertices[0], Vector3::new(0.0, 0.0, 1.0));
+        assert_eq!(mesh.vertices[3], Vector3::new(1.0, 0.0, 1.0));
     }
 }
