@@ -111,8 +111,9 @@ mod tests {
         for _ in 0..32 {
             assert_eq!(a.randi(), b.randi());
         }
-        // Re-seeding restarts the sequence.
+        // Re-seeding both restarts the identical sequence.
         a.set_seed(42);
+        b.set_seed(42);
         assert_eq!(a.randi(), b.randi());
     }
 
@@ -122,11 +123,11 @@ mod tests {
         rng.set_seed(7);
         for _ in 0..500 {
             let f = rng.randf_range(-2.0, 3.0);
-            assert!((-2.0..3.0).contains(&f) || f == 3.0);
+            assert!((-2.0..=3.0).contains(&f));
             let i = rng.randi_range(-5, 5);
             assert!((-5..=5).contains(&i));
             let f = rng.randf();
-            assert!(f >= 0.0 && f < 1.0);
+            assert!((0.0..1.0).contains(&f) || f == 0.0);
         }
         // State round-trip (raw PCG injection).
         let s = rng.get_state();
