@@ -14,7 +14,7 @@ use core::f32::consts::TAU;
 use crate::math::CMP_EPSILON;
 
 /// `pcg32_random_t` state (`thirdparty/misc/pcg.h`).
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 struct Pcg32 {
     state: u64,
     inc: u64,

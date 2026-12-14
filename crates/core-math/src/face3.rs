@@ -262,12 +262,7 @@ impl Face3 {
 
     /// Godot `Face3::get_support` — support vertices of the transformed
     /// face along `normal`, capped at `max` (upstream out-array → `Vec`).
-    pub fn get_support(
-        &self,
-        normal: Vector3,
-        transform: Transform3D,
-        max: usize,
-    ) -> Vec<Vector3> {
+    pub fn get_support(&self, normal: Vector3, transform: Transform3D, max: usize) -> Vec<Vector3> {
         const FACE_SUPPORT_THRESHOLD: f32 = 0.98;
         const EDGE_SUPPORT_THRESHOLD: f32 = 0.05;
         if max == 0 {
@@ -277,7 +272,9 @@ impl Face3 {
         // Test face as support.
         if self.get_plane(ClockDirection::Clockwise).normal.dot(n) > FACE_SUPPORT_THRESHOLD {
             let count = 3.min(max);
-            return (0..count).map(|i| transform.xform(self.vertex[i])).collect();
+            return (0..count)
+                .map(|i| transform.xform(self.vertex[i]))
+                .collect();
         }
         // Find support vertex.
         let mut vert_support_idx: Option<usize> = None;
@@ -443,7 +440,10 @@ mod tests {
             .intersects_ray(Vector3::new(0.25, 0.25, 1.0), Vector3::new(0.0, 0.0, 1.0))
             .is_none());
         let seg = f
-            .intersects_segment(Vector3::new(0.25, 0.25, 1.0), Vector3::new(0.25, 0.25, -1.0))
+            .intersects_segment(
+                Vector3::new(0.25, 0.25, 1.0),
+                Vector3::new(0.25, 0.25, -1.0),
+            )
             .expect("segment should hit");
         assert!(is_equal_approx(seg.z, 0.0));
         assert!(f
@@ -484,11 +484,7 @@ mod tests {
         assert!(!f.intersects_aabb(far));
         // Support along -z: face-as-support threshold (normal matches
         // plane normal (0,0,-1) → all 3 vertices).
-        let support = f.get_support(
-            Vector3::new(0.0, 0.0, -1.0),
-            Transform3D::IDENTITY,
-            3,
-        );
+        let support = f.get_support(Vector3::new(0.0, 0.0, -1.0), Transform3D::IDENTITY, 3);
         assert_eq!(support.len(), 3);
         // Support along +x: single vertex (1,0,0).
         let support2 = f.get_support(Vector3::new(1.0, 0.0, 0.0), Transform3D::IDENTITY, 3);
