@@ -1956,9 +1956,10 @@ mod tests {
         let voxels = [true, false, false];
         let edf = generate_edf(&voxels, Vector3i::new(3, 1, 1), false);
         assert_eq!(edf, vec![0, 1, 2]);
-        // negative=true inverts the mask → solid at x=1,2.
+        // negative=true inverts the mask → solid at x=1 and x=2, so
+        // the nearest-solid distances are 1,0,0.
         let edf_neg = generate_edf(&voxels, Vector3i::new(3, 1, 1), true);
-        assert_eq!(edf_neg, vec![2, 1, 0]);
+        assert_eq!(edf_neg, vec![1, 0, 0]);
         // Size mismatch → empty.
         assert!(generate_edf(&voxels, Vector3i::new(4, 1, 1), false).is_empty());
         // sdf8 = clamp(pos - neg, -128, 127).
