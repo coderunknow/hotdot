@@ -56,7 +56,7 @@ pub use face3::Face3;
 pub use geometry2d::Geometry2D;
 pub use geometry3d::{
     build_box_planes, build_capsule_planes, build_convex_mesh, build_cylinder_planes,
-    build_sphere_planes, clip_polygon, compute_convex_mesh_points,
+    build_sphere_planes, clip_polygon, compute_convex_mesh_points, generate_edf, generate_sdf8,
     get_closest_distance_between_segments, get_closest_point_to_segment,
     get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
     point_in_projected_triangle, ray_intersects_triangle, segment_intersects_convex,

@@ -8,8 +8,9 @@
 //! `None`, an out-of-range cylinder axis yields `None`). Optional
 //! out-parameters become `Option`s: single-out functions return
 //! `Option<Vector3>`, dual-out functions `Option<(Vector3, Vector3)>`.
-//! Deferred: SDF/EDF generation and the deprecated pointer-overload
-//! variants.
+//! Deferred: the deprecated pointer-overload variants only (the rest
+//! of `geometry_3d.h` — wrap, build family, delaunay, SDF/EDF — is
+//! ported).
 
 use std::collections::HashMap;
 
@@ -21,6 +22,7 @@ use crate::math::CMP_POINT_IN_PLANE_EPSILON;
 use crate::plane::Plane;
 use crate::vector2::Vector2;
 use crate::vector3::Vector3;
+use crate::vector3::Vector3i;
 
 /// Closest points between two segments (Godot
 /// `Geometry3D::get_closest_points_between_segments`); based on David
@@ -1373,7 +1375,12 @@ pub fn wrap_geometry(p_array: &[Face3]) -> (Vec<Face3>, f32) {
             *vertex -= global_aabb.position;
         }
         plot_face(
-            &mut cells, [0, 0, 0], [div_x, div_y, div_z], voxelsize, &f, dims,
+            &mut cells,
+            [0, 0, 0],
+            [div_x, div_y, div_z],
+            voxelsize,
+            &f,
+            dims,
         );
     }
 
@@ -1416,6 +1423,116 @@ pub fn wrap_geometry(p_array: &[Face3]) -> (Vec<Face3>, f32) {
     }
     let error = voxelsize.length();
     (wrapped_faces, error)
+}
+
+/// 1D squared-distance transform (Felzenszwalb) in place over `n`
+/// samples with element stride `stride`, starting at `base` (Godot
+/// `edt` in `geometry_3d.cpp`). `n == 0` returns early: upstream's
+/// `z[1]` write would be out of bounds there (UB); the `k > 0` pop
+/// guard mirrors upstream's `z[0] = -BIG_VAL` floor, which makes the
+/// extra pop unreachable for finite `s`.
+fn edt(f: &mut [f32], base: usize, stride: usize, n: usize) {
+    const BIG_VAL: f32 = 1e20;
+    if n == 0 {
+        return;
+    }
+    let mut d = vec![0.0f32; n];
+    let mut v = vec![0usize; n + 1];
+    let mut z = vec![0.0f32; n + 2];
+    let mut k = 0usize;
+    v[0] = 0;
+    z[0] = -BIG_VAL;
+    z[1] = BIG_VAL;
+    for q in 1..n {
+        let mut s = ((f[base + q * stride] + (q * q) as f32)
+            - (f[base + v[k] * stride] + (v[k] * v[k]) as f32))
+            / (2.0 * (q as f32 - v[k] as f32));
+        while k > 0 && s <= z[k] {
+            k -= 1;
+            s = ((f[base + q * stride] + (q * q) as f32)
+                - (f[base + v[k] * stride] + (v[k] * v[k]) as f32))
+                / (2.0 * (q as f32 - v[k] as f32));
+        }
+        k += 1;
+        v[k] = q;
+        z[k] = s;
+        z[k + 1] = BIG_VAL;
+    }
+    k = 0;
+    for q in 0..n {
+        while z[k + 1] < q as f32 {
+            k += 1;
+        }
+        d[q] = ((q - v[k]) * (q - v[k])) as f32 + f[base + v[k] * stride];
+    }
+    for (i, val) in d.into_iter().enumerate() {
+        f[base + i * stride] = val;
+    }
+}
+
+/// Exact euclidean distance field over a binary voxel grid (Godot
+/// `Geometry3D::generate_edf`): distance in cells from every voxel to
+/// the nearest solid voxel; `p_negative` inverts the solid mask.
+/// Size mismatch or negative extents → empty (silent
+/// `ERR_FAIL_COND_V`; upstream would index with wrapped `uint32`
+/// multipliers on negative sizes).
+pub fn generate_edf(p_voxels: &[bool], p_size: Vector3i, p_negative: bool) -> Vec<u32> {
+    if p_size.x < 0 || p_size.y < 0 || p_size.z < 0 {
+        return Vec::new();
+    }
+    let float_count =
+        (p_size.x as u32).wrapping_mul(p_size.y as u32).wrapping_mul(p_size.z as u32) as usize;
+    if p_voxels.len() != float_count {
+        return Vec::new();
+    }
+    let mut work_memory = vec![1e20f32; float_count];
+    let y_mult = p_size.x as usize;
+    let z_mult = y_mult * p_size.y as usize;
+
+    // Plot solid cells.
+    for (i, &voxel) in p_voxels.iter().enumerate() {
+        let mut plot = voxel;
+        if p_negative {
+            plot = !plot;
+        }
+        if plot {
+            work_memory[i] = 0.0;
+        }
+    }
+
+    // Process in each direction: xy->z, xz->y, yz->x.
+    for i in 0..p_size.x as usize {
+        for j in 0..p_size.y as usize {
+            edt(&mut work_memory, i + j * y_mult, z_mult, p_size.z as usize);
+        }
+    }
+    for i in 0..p_size.x as usize {
+        for j in 0..p_size.z as usize {
+            edt(&mut work_memory, i + j * z_mult, y_mult, p_size.y as usize);
+        }
+    }
+    for i in 0..p_size.y as usize {
+        for j in 0..p_size.z as usize {
+            edt(&mut work_memory, i * y_mult + j * z_mult, 1, p_size.x as usize);
+        }
+    }
+
+    work_memory.iter().map(|&w| w.sqrt() as u32).collect()
+}
+
+/// 8-bit signed distance field from two distance fields (Godot
+/// `Geometry3D::generate_sdf8`): `positive - negative` clamped to
+/// `i8`. Size mismatch → empty (silent `ERR_FAIL_COND_V`).
+pub fn generate_sdf8(p_positive: &[u32], p_negative: &[u32]) -> Vec<i8> {
+    if p_positive.len() != p_negative.len() {
+        return Vec::new();
+    }
+    let mut sdf8 = Vec::with_capacity(p_positive.len());
+    for (&pos, &neg) in p_positive.iter().zip(p_negative.iter()) {
+        let diff = pos as i32 - neg as i32;
+        sdf8.push(diff.clamp(-128, 127) as i8);
+    }
+    sdf8
 }
 
 #[cfg(test)]
@@ -1821,5 +1938,22 @@ mod tests {
         // Empty input: single-cell grid, everything exterior → no faces.
         let (wrapped, _) = wrap_geometry(&[]);
         assert!(wrapped.is_empty());
+    }
+
+    #[test]
+    fn generate_edf_and_sdf8() {
+        // 3×1×1 line with the solid cell at x=0 → distances 0,1,2.
+        let voxels = [true, false, false];
+        let edf = generate_edf(&voxels, Vector3i::new(3, 1, 1), false);
+        assert_eq!(edf, vec![0, 1, 2]);
+        // negative=true inverts the mask → solid at x=1,2.
+        let edf_neg = generate_edf(&voxels, Vector3i::new(3, 1, 1), true);
+        assert_eq!(edf_neg, vec![2, 1, 0]);
+        // Size mismatch → empty.
+        assert!(generate_edf(&voxels, Vector3i::new(4, 1, 1), false).is_empty());
+        // sdf8 = clamp(pos - neg, -128, 127).
+        let sdf = generate_sdf8(&[0, 1, 4], &[4, 1, 0]);
+        assert_eq!(sdf, vec![-4, 0, 4]);
+        assert!(generate_sdf8(&[1], &[1, 2]).is_empty());
     }
 }
