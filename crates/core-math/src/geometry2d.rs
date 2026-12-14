@@ -4,15 +4,16 @@
 //! `intersect_polygons`, `exclude_polygons`, `clip_polyline_with_polygon`,
 //! `intersect_polyline_with_polygon`, `offset_polygon`, `offset_polyline`,
 //! `decompose_*`, `merge_many_polygons`) are deferred: clipper2 is
-//! unavailable as a Rust crate on this network. `triangulate_polygon` /
-//! `triangulate_delaunay` need `Triangulate` / `Delaunay2D` sources (not yet
-//! ported), `make_atlas` / `partial_pack_rects` are editor packing helpers,
-//! and pointer-based segment overloads are deprecated upstream.
+//! unavailable as a Rust crate on this network. `make_atlas` /
+//! `partial_pack_rects` are editor packing helpers, and pointer-based
+//! segment overloads are deprecated upstream.
 //!
 //! Mirrors the upstream `Geometry2D` class as an inherent-namespace struct so
 //! its `Vector2` helpers can share names with the free `geometry3d` fns.
+use crate::delaunay_2d::Delaunay2D;
 use crate::math::CMP_EPSILON;
 use crate::rect::Rect2;
+use crate::triangulate::Triangulate;
 use crate::vector2::{Vector2, Vector2i};
 
 /// Namespaced `Geometry2D` helpers (upstream class parity).
@@ -227,6 +228,30 @@ impl Geometry2D {
             }
         }
         false
+    }
+
+    /// Ear-clipping triangulation of a simple polygon; returns contour
+    /// vertex index triples, or empty when triangulation fails (upstream
+    /// returns an empty `Vector<int>`).
+    pub fn triangulate_polygon(polygon: &[Vector2]) -> Vec<i32> {
+        let mut triangles = Vec::new();
+        if !Triangulate::triangulate(polygon, &mut triangles) {
+            return Vec::new();
+        }
+        triangles
+    }
+
+    /// Delaunay triangulation of a point cloud; flat index triples over
+    /// the input points (upstream `triangulate_delaunay`).
+    pub fn triangulate_delaunay(points: &[Vector2]) -> Vec<i32> {
+        let triangles = Delaunay2D::triangulate(points);
+        let mut out = Vec::with_capacity(3 * triangles.len());
+        for t in triangles.iter() {
+            out.push(t.points[0]);
+            out.push(t.points[1]);
+            out.push(t.points[2]);
+        }
+        out
     }
 
     /// Signed orientation test: `true` when the polygon winds clockwise in a
@@ -607,6 +632,21 @@ mod tests {
             Vector2::new(2.0, 3.0),
             &poly
         ));
+    }
+
+    #[test]
+    fn triangulation_wrappers() {
+        let poly = square();
+        let tris = Geometry2D::triangulate_polygon(&poly);
+        assert_eq!(tris.len(), 6, "two triangles: {tris:?}");
+        for idx in tris.iter() {
+            assert!((0..4).contains(idx));
+        }
+        // Degenerate polygons triangulate to nothing.
+        let one_pt = [Vector2::new(0.0, 0.0)];
+        assert!(Geometry2D::triangulate_polygon(&one_pt).is_empty());
+        let d = Geometry2D::triangulate_delaunay(&poly);
+        assert_eq!(d.len(), 6, "two triangles: {d:?}");
     }
 
     #[test]

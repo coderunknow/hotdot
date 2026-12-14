@@ -390,12 +390,8 @@ mod tests {
         let zero = Basis::from_scale(Vector3::ZERO);
         let result =
             TransformInterpolator::interpolate_basis_via_method(zero, zero, 0.5, Method::Lerp);
-        for n in 0..3 {
-            assert!(
-                result.rows[n][n] >= 0.0001 - 1e-6,
-                "row {n} not bodged: {:?}",
-                result.rows[n]
-            );
+        for (n, row) in result.rows.iter().enumerate() {
+            assert!(row[n] >= 0.0001 - 1e-6, "row {n} not bodged: {row:?}");
         }
     }
 
