@@ -16,6 +16,7 @@ use std::collections::HashMap;
 
 use crate::math::CMP_EPSILON;
 use crate::math::CMP_POINT_IN_PLANE_EPSILON;
+use crate::math::is_zero_approx;
 use crate::plane::Plane;
 use crate::vector2::Vector2;
 use crate::vector3::Vector3;
@@ -976,7 +977,7 @@ pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
                     // Calculate intersection.
                     let rel = edge1_a - edge0_a;
                     let den = clip.normal.dot(rel);
-                    if den.is_zero_approx() {
+                    if is_zero_approx(den) {
                         continue; // Point too short.
                     }
                     let dist = -(clip.normal.dot(edge0_a) - clip.d) / den;

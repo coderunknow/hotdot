@@ -149,11 +149,8 @@ impl QuickHull {
         // Fourth vertex: furthest from the simplex plane.
         {
             let mut maxd = 0.0;
-            let plane = Plane::from_points(
-                points[simplex[0]],
-                points[simplex[1]],
-                points[simplex[2]],
-            );
+            let plane =
+                Plane::from_points(points[simplex[0]], points[simplex[1]], points[simplex[2]]);
             for (i, &valid) in valid_points.iter().enumerate() {
                 if !valid {
                     continue;
@@ -449,12 +446,8 @@ impl QuickHull {
             }
         }
         for (edge, connect) in ret_edges.iter() {
-            let left = connect
-                .left
-                .and_then(|i| face_indices.get(&i).copied());
-            let right = connect
-                .right
-                .and_then(|i| face_indices.get(&i).copied());
+            let left = connect.left.and_then(|i| face_indices.get(&i).copied());
+            let right = connect.right.and_then(|i| face_indices.get(&i).copied());
             let (Some(face_a), Some(face_b)) = (left, right) else {
                 continue;
             };
