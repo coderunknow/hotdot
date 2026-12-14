@@ -37,6 +37,7 @@ mod random_pcg;
 mod rect;
 mod transform2d;
 mod transform3d;
+mod transform_interpolator;
 mod vector2;
 mod vector3;
 mod vector4;
@@ -80,6 +81,7 @@ pub use random_pcg::{
 pub use rect::{Rect2, Rect2i, Side};
 pub use transform2d::Transform2D;
 pub use transform3d::Transform3D;
+pub use transform_interpolator::{Method, TransformInterpolator};
 pub use vector2::{Vector2, Vector2i};
 pub use vector3::{Vector3, Vector3i};
 pub use vector4::{Vector4, Vector4i};

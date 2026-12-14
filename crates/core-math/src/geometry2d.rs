@@ -612,7 +612,11 @@ mod tests {
     #[test]
     fn hull_and_bresenham() {
         // Triangle hull: three corners plus the repeated first point.
-        let tri = [Vector2::new(0.0, 0.0), Vector2::new(1.0, 0.0), Vector2::new(0.0, 1.0)];
+        let tri = [
+            Vector2::new(0.0, 0.0),
+            Vector2::new(1.0, 0.0),
+            Vector2::new(0.0, 1.0),
+        ];
         let hull = Geometry2D::convex_hull(tri.to_vec());
         assert_eq!(hull.len(), 4);
         assert_eq!(hull[0], hull[3]);
@@ -636,7 +640,14 @@ mod tests {
         ];
         assert_eq!(line, expected);
         let line = Geometry2D::bresenham_line(Vector2i::new(0, 0), Vector2i::new(2, 2));
-        assert_eq!(line, vec![Vector2i::new(0, 0), Vector2i::new(1, 1), Vector2i::new(2, 2)]);
+        assert_eq!(
+            line,
+            vec![
+                Vector2i::new(0, 0),
+                Vector2i::new(1, 1),
+                Vector2i::new(2, 2)
+            ]
+        );
         // Degenerate: single point.
         let line = Geometry2D::bresenham_line(Vector2i::new(5, 5), Vector2i::new(5, 5));
         assert_eq!(line, vec![Vector2i::new(5, 5)]);
