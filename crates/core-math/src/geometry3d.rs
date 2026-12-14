@@ -1094,7 +1094,7 @@ mod tests {
         assert!(build_sphere_planes(1.0, 1, 2, 9).is_empty());
         // Capsule: sides × (1 + 2×lats) planes.
         let cap = build_capsule_planes(1.0, 2.0, 4, 1, 2);
-        assert_eq!(cap.len(), 8); // 4 × (1 + 2×1)
+        assert_eq!(cap.len(), 12); // 4 × (1 + 2×1)
     }
 
     #[test]
