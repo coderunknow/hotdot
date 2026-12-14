@@ -161,9 +161,7 @@ impl Geometry2D {
         let mut d = to_b - from_a;
         c = Vector2::new(c.x * bn.x + c.y * bn.y, c.y * bn.x - c.x * bn.y);
         d = Vector2::new(d.x * bn.x + d.y * bn.y, d.y * bn.x - d.x * bn.y);
-        if (c.y < -CMP_EPSILON && d.y < -CMP_EPSILON)
-            || (c.y > CMP_EPSILON && d.y > CMP_EPSILON)
-        {
+        if (c.y < -CMP_EPSILON && d.y < -CMP_EPSILON) || (c.y > CMP_EPSILON && d.y > CMP_EPSILON) {
             return None;
         }
         if crate::math::is_equal_approx(c.y, d.y) {
@@ -443,9 +441,24 @@ mod tests {
         let a = Vector2::new(0.0, 0.0);
         let b = Vector2::new(4.0, 0.0);
         let c = Vector2::new(0.0, 4.0);
-        assert!(Geometry2D::is_point_in_triangle(Vector2::new(1.0, 1.0), a, b, c));
-        assert!(!Geometry2D::is_point_in_triangle(Vector2::new(3.0, 3.0), a, b, c));
-        assert!(!Geometry2D::is_point_in_triangle(Vector2::new(-1.0, 1.0), a, b, c));
+        assert!(Geometry2D::is_point_in_triangle(
+            Vector2::new(1.0, 1.0),
+            a,
+            b,
+            c
+        ));
+        assert!(!Geometry2D::is_point_in_triangle(
+            Vector2::new(3.0, 3.0),
+            a,
+            b,
+            c
+        ));
+        assert!(!Geometry2D::is_point_in_triangle(
+            Vector2::new(-1.0, 1.0),
+            a,
+            b,
+            c
+        ));
     }
 
     #[test]
@@ -495,16 +508,24 @@ mod tests {
 
     #[test]
     fn circle_tests() {
-        assert!(Geometry2D::is_point_in_circle(Vector2::new(1.0, 0.0), Vector2::ZERO, 2.0));
-        assert!(!Geometry2D::is_point_in_circle(Vector2::new(3.0, 0.0), Vector2::ZERO, 2.0));
-        // Segment crosses the unit circle at t = 0.5.
+        assert!(Geometry2D::is_point_in_circle(
+            Vector2::new(1.0, 0.0),
+            Vector2::ZERO,
+            2.0
+        ));
+        assert!(!Geometry2D::is_point_in_circle(
+            Vector2::new(3.0, 0.0),
+            Vector2::ZERO,
+            2.0
+        ));
+        // Segment crosses the unit circle entering at x = -1 → t = 0.25.
         let t = Geometry2D::segment_intersects_circle(
             Vector2::new(-2.0, 0.0),
             Vector2::new(2.0, 0.0),
             Vector2::ZERO,
             1.0,
         );
-        assert!((t - 0.5).abs() <= TOL);
+        assert!((t - 0.25).abs() <= TOL);
         // Segment that misses entirely reports -1.
         let t = Geometry2D::segment_intersects_circle(
             Vector2::new(-2.0, 5.0),
@@ -528,13 +549,25 @@ mod tests {
         let rect = Rect2::new(Vector2::new(0.0, 0.0), Vector2::new(2.0, 2.0));
         // Endpoint inside.
         let from = Vector2::new(1.0, 1.0);
-        assert!(Geometry2D::segment_intersects_rect(from, Vector2::new(5.0, 5.0), rect));
+        assert!(Geometry2D::segment_intersects_rect(
+            from,
+            Vector2::new(5.0, 5.0),
+            rect
+        ));
         // Crosses an edge without endpoints inside.
         let from = Vector2::new(-1.0, 1.0);
-        assert!(Geometry2D::segment_intersects_rect(from, Vector2::new(3.0, 1.0), rect));
+        assert!(Geometry2D::segment_intersects_rect(
+            from,
+            Vector2::new(3.0, 1.0),
+            rect
+        ));
         // Clean miss.
         let from = Vector2::new(-1.0, 3.0);
-        assert!(!Geometry2D::segment_intersects_rect(from, Vector2::new(3.0, 3.0), rect));
+        assert!(!Geometry2D::segment_intersects_rect(
+            from,
+            Vector2::new(3.0, 3.0),
+            rect
+        ));
     }
 
     #[test]
@@ -547,23 +580,32 @@ mod tests {
         assert!(!Geometry2D::is_polygon_clockwise(&[Vector2::new(0.0, 0.0)]));
 
         let poly = square();
-        assert!(Geometry2D::is_point_in_polygon(Vector2::new(0.5, 0.5), &poly));
-        assert!(!Geometry2D::is_point_in_polygon(Vector2::new(2.0, 2.0), &poly));
+        assert!(Geometry2D::is_point_in_polygon(
+            Vector2::new(0.5, 0.5),
+            &poly
+        ));
+        assert!(!Geometry2D::is_point_in_polygon(
+            Vector2::new(2.0, 2.0),
+            &poly
+        ));
         // Point on an edge counts as inside.
-        assert!(Geometry2D::is_point_in_polygon(Vector2::new(0.0, 0.5), &poly));
+        assert!(Geometry2D::is_point_in_polygon(
+            Vector2::new(0.0, 0.5),
+            &poly
+        ));
         assert!(!Geometry2D::is_point_in_polygon(
             Vector2::new(0.5, 0.5),
-            &[Vector2::new(0.0, 0.0), Vector2::new(1.0, 0.0)],
+            &[Vector2::new(0.0, 0.0), Vector2::new(1.0, 0.0)]
         ));
         assert!(Geometry2D::is_segment_intersecting_polygon(
             Vector2::new(-1.0, 0.5),
             Vector2::new(2.0, 0.5),
-            &poly,
+            &poly
         ));
         assert!(!Geometry2D::is_segment_intersecting_polygon(
             Vector2::new(-1.0, 3.0),
             Vector2::new(2.0, 3.0),
-            &poly,
+            &poly
         ));
     }
 
