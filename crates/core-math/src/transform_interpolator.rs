@@ -266,8 +266,7 @@ fn interpolate_basis_linear(p_prev: Basis, p_curr: Basis, p_fraction: f32) -> Ba
     let mut result = p_prev.lerp(p_curr, p_fraction);
     // Guard against a zero-scale basis (bodge per upstream): a row this
     // small would break cross products elsewhere.
-    for n in 0..3 {
-        let axis = &mut result[n];
+    for (n, axis) in result.rows.iter_mut().enumerate() {
         let smallest = 0.0001_f32;
         if axis.length_squared() < smallest * smallest {
             // Setting a different component per axis helps avoid all axes

@@ -202,11 +202,14 @@ Ported from `math_funcs.h` @f2547cf: cubic_interpolate_angle(_in_time),
 move_toward, rotate_toward, pingpong, fract, db_to_linear/linear_to_db
 (f32-shortest constants — note `8.685889`, not the f64 digits),
 division/modulo_no_overflow, division_round_up (i64), snap_scalar(_separation),
-fast_ftoi (round-half-even), sin/cos/tan/atan/exp/log/sqrt/abs + hyperbolics.
-Still deferred (need math_funcs.cpp or new modules): ease, step_decimals,
-range_step_decimals, larger_prime, snap in .cpp, RNG family
-(seed/randomize/rand/randd/randf/randfn/rand_from_seed), modf (out-param),
-half-float conversions, i32/u32/u64 integer overloads.
+fast_ftoi (round-half-even), sin/cos/tan/atan/exp/log/sqrt/abs + hyperbolics,
+ease/step_decimals/range_step_decimals/larger_prime (from .cpp), modf
+(out-param), half-float (halfbits_to_floatbits/half_to_float/make_half_float),
+i32/u32/u64 integer overloads (incl. division_round_up u32/u64 via
+overflow-safe `div_ceil`), sinc/sincn/atan2/log1p/log2/is_nan/is_inf, and the
+RNG family (seed/randomize/rand/randd/randf/randfn/rand_from_seed via
+RandomPCG). Still deferred: `halfptr_to_float` pointer variant (subsumed by
+the by-value form) and String-formatting APIs.
 
 ## Round R2 snapshot (2026-12-14 ~09:20 UTC, d2b06cf pending macos)
 
@@ -221,3 +224,22 @@ half-float conversions, i32/u32/u64 integer overloads.
 - Known trap re-confirmed: local branch was externally reset mid-session
   (recovered via fetch + reset --hard origin + file restore).
 
+## Round R3 snapshot (2026-12-14 ~11:00 UTC)
+
+- modf + half-float + integer overloads + trig gaps (sinc/sincn/atan2/
+  log1p/log2/is_nan/is_inf) landed; 194 tests green on `49256218645`
+  (fmt/clippy/bench/ubuntu/windows success, macOS capacity-cancelled).
+- **Geometry2D** ported clipper-independent set (16 fns, 8 tests):
+  closest-point/distance segment variants, point-in-triangle, line/segment
+  intersection, circle/rect intersect, polygon winding + ray-cast
+  containment, segment-vs-polygon, vec2_cross, convex_hull (closing-point
+  contract), bresenham_line. Clipper2 ops deferred (no crate on this
+  network); `triangulate_polygon`/`triangulate_delaunay` await
+  `Triangulate`/`Delaunay2D` sources.
+- **TransformInterpolator** ported (Method enum, find_method,
+  interpolate transform_2d/3d/basis ± via_method, checksum; 6 tests).
+- GHA static-check root causes identified and fixed: codespell hits on
+  changed `.rs` files (neighbors/behavior/rasterization) and a trailing
+  blank line at EOF in this file (caught by `file_format.py`); same-SHA
+  pass/failure pairs also show runner-side flakiness in prek setup.
+- Expected test count: 211 (205 geometry2d-inclusive + 6 interpolator).
