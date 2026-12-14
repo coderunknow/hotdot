@@ -290,7 +290,7 @@ impl AStar3D {
 
     /// Connects `id` and `with_id` (Godot `connect_points`); self
     /// connections and missing ids are rejected. Unidirectional links
-    /// are tracked as "unlinked neighbours" until the reverse link
+    /// are tracked as "unlinked neighbors" until the reverse link
     /// exists.
     pub fn connect_points(&mut self, id: i64, with_id: i64, bidirectional: bool) {
         if id == with_id || !self.points.contains_key(&id) || !self.points.contains_key(&with_id) {

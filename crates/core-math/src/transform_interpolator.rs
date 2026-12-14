@@ -248,11 +248,7 @@ fn basis_slerp_unchecked(p_from: Basis, p_to: Basis, p_fraction: f32) -> Basis {
     Basis::from_quaternion(quat_slerp_unchecked(from, to, p_fraction))
 }
 
-fn interpolate_basis_scaled_slerp(
-    mut p_prev: Basis,
-    mut p_curr: Basis,
-    p_fraction: f32,
-) -> Basis {
+fn interpolate_basis_scaled_slerp(mut p_prev: Basis, mut p_curr: Basis, p_fraction: f32) -> Basis {
     // Normalize both and find lengths.
     let lengths_prev = basis_orthonormalize(&mut p_prev);
     let lengths_curr = basis_orthonormalize(&mut p_curr);
@@ -337,6 +333,7 @@ fn test_basis(mut p_basis: Basis, r_needed_normalize: bool) -> (Method, Quaterni
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::vector2::Vector2;
 
     const SQRT2_2: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
@@ -376,7 +373,10 @@ mod tests {
     fn interpolate_basis_slerp_midpoint() {
         let to = rotation_z(90.0);
         let result = TransformInterpolator::interpolate_basis_via_method(
-            Basis::IDENTITY, to, 0.5, Method::Slerp
+            Basis::IDENTITY,
+            to,
+            0.5,
+            Method::Slerp,
         );
         // 45° about Z: first column ≈ (√2/2, √2/2, 0).
         let expected = Vector3::new(SQRT2_2, SQRT2_2, 0.0);
@@ -413,7 +413,10 @@ mod tests {
         assert!(result.basis.get_column(0).distance_to(expected) < 1e-4);
         // Via-method with explicit lerp: basis = linear midpoint.
         let via_lerp = TransformInterpolator::interpolate_transform_3d_via_method(
-            prev, curr, 0.5, Method::Lerp
+            prev,
+            curr,
+            0.5,
+            Method::Lerp,
         );
         assert!(via_lerp.origin.distance_to(result.origin) < 1e-6);
     }
@@ -452,7 +455,10 @@ mod tests {
         let prev = Basis::from_scale(Vector3::new(2.0, 2.0, 2.0));
         let curr = rotation_z(90.0) * Basis::from_scale(Vector3::new(4.0, 4.0, 4.0));
         let result = TransformInterpolator::interpolate_basis_via_method(
-            prev, curr, 0.5, Method::ScaledSlerp
+            prev,
+            curr,
+            0.5,
+            Method::ScaledSlerp,
         );
         let length = result.get_column(0).length();
         assert!((length - 3.0).abs() < 1e-3, "column length {length}");

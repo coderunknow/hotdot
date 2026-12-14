@@ -144,7 +144,7 @@ impl Geometry2D {
     }
 
     /// Intersection point of two segments; `None` for no intersection,
-    /// parallel, or collinear overlap (upstream behaviour).
+    /// parallel, or collinear overlap (upstream behavior).
     pub fn segment_intersects_segment(
         from_a: Vector2,
         to_a: Vector2,
@@ -332,7 +332,7 @@ impl Geometry2D {
         h
     }
 
-    /// Integer line rasterisation (Bresenham), endpoints inclusive.
+    /// Integer line rasterization (Bresenham), endpoints inclusive.
     pub fn bresenham_line(from: Vector2i, to: Vector2i) -> Vec<Vector2i> {
         let mut points = Vec::new();
         let delta = (to - from).abs() * 2;
