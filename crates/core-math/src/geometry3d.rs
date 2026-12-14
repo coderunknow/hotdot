@@ -37,8 +37,8 @@ pub fn get_closest_points_between_segments(
     let d = p.dot(r);
     let e = q.dot(r);
 
-    let mut s = 0.0;
-    let mut t = 0.0;
+    let mut s;
+    let mut t;
 
     let det = a * c - b * b;
     if det > CMP_EPSILON {
@@ -725,7 +725,8 @@ mod tests {
         let p = hit.expect("ray should hit");
         assert!(is_equal_approx(p.z, 0.0));
         // Parallel ray misses.
-        assert!(ray_intersects_triangle(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), v0, v1, v2).is_none());
+        let miss = ray_intersects_triangle(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), v0, v1, v2);
+        assert!(miss.is_none());
         // Ray pointing away misses (t <= 0.00001).
         assert!(
             ray_intersects_triangle(v(0.25, 0.25, 1.0), v(0.0, 0.0, 1.0), v0, v1, v2).is_none()
@@ -749,21 +750,16 @@ mod tests {
     #[test]
     fn segment_vs_sphere() {
         // Segment through the unit sphere centered at origin.
-        let (res, norm) = segment_intersects_sphere(
-            v(-2.0, 0.0, 0.0),
-            v(2.0, 0.0, 0.0),
-            v(0.0, 0.0, 0.0),
-            1.0,
-        )
-        .expect("should hit");
+        let (res, norm) =
+            segment_intersects_sphere(v(-2.0, 0.0, 0.0), v(2.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
+                .expect("should hit");
         // First hit entering the sphere.
         assert!(is_equal_approx(res.x, -1.0));
         assert!(is_equal_approx(norm.x, -1.0));
         // Degenerate segment.
-        assert!(
-            segment_intersects_sphere(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
-                .is_none()
-        );
+        let degenerate =
+            segment_intersects_sphere(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0);
+        assert!(degenerate.is_none());
         // Segment stops before the sphere.
         assert!(
             segment_intersects_sphere(v(-2.0, 0.0, 0.0), v(-1.5, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
@@ -822,7 +818,8 @@ mod tests {
             segment_intersects_convex(v(-3.0, 5.0, 0.0), v(3.0, 5.0, 0.0), &planes).is_none()
         );
         // Degenerate segment.
-        assert!(segment_intersects_convex(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), &planes).is_none());
+        let miss = segment_intersects_convex(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), &planes);
+        assert!(miss.is_none());
     }
 
     #[test]
@@ -868,7 +865,8 @@ mod tests {
         assert!(is_equal_approx(mid.y, 0.0));
         // Degenerate segment gives an endpoint.
         assert_eq!(get_closest_point_to_segment(v(9.0, 9.0, 9.0), a, a), a);
-        assert_eq!(get_closest_point_to_segment_uncapped(v(9.0, 9.0, 9.0), a, a), a);
+        let uncapped = get_closest_point_to_segment_uncapped(v(9.0, 9.0, 9.0), a, a);
+        assert_eq!(uncapped, a);
     }
 
     #[test]
@@ -894,15 +892,9 @@ mod tests {
         let (v0, v1, v2) = tri();
         let normal = v(0.0, 0.0, 1.0);
         // Sphere hovering over the triangle interior.
-        let (tri_contact, sph_contact) = triangle_sphere_intersection_test(
-            v0,
-            v1,
-            v2,
-            normal,
-            v(0.25, 0.25, 0.5),
-            1.0,
-        )
-        .expect("should touch");
+        let (tri_contact, sph_contact) =
+            triangle_sphere_intersection_test(v0, v1, v2, normal, v(0.25, 0.25, 0.5), 1.0)
+                .expect("should touch");
         assert!(is_equal_approx(tri_contact.z, 0.0));
         assert!(is_equal_approx(sph_contact.z, -0.5));
         // Sphere far above the plane misses.
@@ -912,15 +904,9 @@ mod tests {
         );
         // Sphere beside the triangle but within the plane band and the
         // first edge's vertex sphere: hits the vertex.
-        let (tri_contact, _) = triangle_sphere_intersection_test(
-            v0,
-            v1,
-            v2,
-            normal,
-            v(1.2, 0.0, 0.0),
-            0.5,
-        )
-        .expect("should touch near vertex");
+        let (tri_contact, _) =
+            triangle_sphere_intersection_test(v0, v1, v2, normal, v(1.2, 0.0, 0.0), 0.5)
+                .expect("should touch near vertex");
         assert!(tri_contact.distance_to(v1) < 1e-5);
     }
 

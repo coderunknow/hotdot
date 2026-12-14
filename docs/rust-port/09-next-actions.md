@@ -172,3 +172,27 @@
   verification (get_euler/set_euler, get_quaternion, rotate_sh,
   diagonalize, rotref, get_axis_angle/set_*) → 1.3 → … → 11.
 
+## State snapshot (2026-12-14, resume #4 — AStar + Geometry3D green)
+
+- AStar full CI green at `4c8721a` (run `49218538522`: fmt, clippy,
+  tests×3, bench gate all ✅) after iterating E0599 push_back, E0502
+  borrow, rustfmt chain/signature joins, clippy ptr-arg/for-kv-map/
+  excessive-precision.
+- **Geometry3D delivered** (`5013e7f`): closest-points Eberly pair,
+  ray/segment vs triangle/sphere/cylinder/convex, capped/uncapped
+  closest point, point_in_projected_triangle, barycentrics,
+  triangle-sphere contacts, clip_polygon; `CMP_POINT_IN_PLANE_EPSILON`
+  single-sourced in math.rs; a_star deduped onto the shared helper.
+- Basis audit COMPLETE: get_euler/set_euler (all 6 orders),
+  get_quaternion, rotate_sh (const precision now mirrors upstream C++
+  evaluation exactly), diagonalize, rotref, get_axis_angle/set_*,
+  rotate_to_align, get_rotation_axis_angle(_local), lerp/slerp,
+  from_* ctors — all verified line-by-line vs `basis.cpp`/`basis.h`
+  @f2547cf.
+- Upstream sources downloaded for reuse: /tmp local copies of
+  basis.{h,cpp}, geometry_3d.{h,cpp}, math_funcs.h (re-fetchable via
+  `gh api .../contents/<path>?ref=f2547cf --jq .content | base64 -d`).
+- Remaining Phase 1.2: MathFunc remainder, noise (modules/noise),
+  geometry2d (triangulate/offset/boolean — clipper2 blocked: no
+  crates.io access), BVH, ConvexHull/quick_hull, delaunay, Face3.
+
