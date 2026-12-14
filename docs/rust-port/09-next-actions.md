@@ -130,7 +130,8 @@
   far-plane normalize amplification (~0.2 at z_far=400), is_same-identity
   expectation, OK-HSV vs HSV value-space mixup, slerp insertion-anchor slip.
 - PR #6 umbrella open (D1/D2/D3 in; **no merge without user go-ahead**).
-- Next: Phase 1.2 remainder → 1.3 → … → 11.
+- Next: Phase 1.2 remainder (MathFunc/noise/geometry2d/geometry3d/
+  BVH/ConvexHull/triangulate) → 1.3 → … → 11; AStar landed.
 
 ## State snapshot (2026-12-13, resume #2)
 
@@ -147,3 +148,27 @@
   bands (decided), ADR-008/009 decided; ADR-002/003/004/006 phase-gated.
 - Sandbox: cannot build C++ or Rust; CI is the authority; job logs blocked —
   annotations + job-API timings are the data/debug channel (01-baseline §4.4).
+
+## State snapshot (2026-12-13, resume #3 — Phase 1.2 AStar)
+
+- Branch `arena/8eeac7dd-hotdot` (PR #6 umbrella open, no-merge rule
+  stands); D4b fully green on run `49137312915` (fmt/clippy/tests×3/bench
+  gate all ✅ at `13870a4`).
+- **AStar3D/AStar2D delivered** (`76f5582`): full port of
+  `core/math/a_star.h/.cpp` @ `f2547cf` — exact `SortArray` heap
+  semantics, segment direction merge incl. upstream quirks (unidi
+  disconnect keeps reverse direction; `are_points_connected(_, _, true)`
+  = any-direction), partial-path fallback, `Geometry3D` segment
+  projection inlined, 10 regression tests (guards, direction upgrades,
+  remove cleanup, weighted detour, disabled/partial paths, closest
+  point/segment, capacity/clear, 2D delegation). GDVIRTUAL/_bind_methods
+  deferred with bindings (module docs); fixed-seed hasher for
+  deterministic iteration — equal-cost tie order may differ from C++
+  AHashMap (flagged for differential validation).
+- Local branch had been reset to base by an external process; recovered
+  by re-basing the AStar commit onto remote tip `13870a4` (worktree
+  diff verified = only `a_star.rs` + 2 `lib.rs` lines).
+- Next: AStar CI verdict → Phase 1.2 remainder → basis body
+  verification (get_euler/set_euler, get_quaternion, rotate_sh,
+  diagonalize, rotref, get_axis_angle/set_*) → 1.3 → … → 11.
+
