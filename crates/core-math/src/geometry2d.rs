@@ -136,7 +136,7 @@ impl Geometry2D {
         dir_b: Vector2,
     ) -> Option<Vector2> {
         let denom = dir_b.y * dir_a.x - dir_b.x * dir_a.y;
-        if denom.abs() <= CMP_EPSILON {
+        if denom.abs() < CMP_EPSILON {
             return None;
         }
         let v = from_a - from_b;
