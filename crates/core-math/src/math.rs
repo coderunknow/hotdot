@@ -577,6 +577,14 @@ pub fn range_step_decimals(step: f32) -> i32 {
     }
 }
 
+/// Godot `Math::modf` — splits `x` into `(fractional, integral)`,
+/// matching upstream `Math::modf(x, &intpart)` (return value first,
+/// out-param second); both parts keep the sign of `x` (C `std::modf`).
+#[inline]
+pub fn modf(x: f32) -> (f32, f32) {
+    (x.fract(), x.trunc())
+}
+
 /// Godot `Math::larger_prime` — smallest table prime strictly greater
 /// than `val`; `0` when the table is exhausted (upstream `ERR_FAIL`,
 /// silent per convention).
@@ -836,6 +844,15 @@ mod tests {
         // Inputs clamp to [0, 1].
         assert_eq!(ease(-1.0, 1.0), 0.0);
         assert_eq!(ease(2.0, 1.0), 1.0);
+    }
+
+    #[test]
+    fn modf_splits_with_sign() {
+        assert_eq!(modf(3.75), (0.75, 3.0));
+        assert_eq!(modf(-3.75), (-0.75, -3.0));
+        assert_eq!(modf(0.5), (0.5, 0.0));
+        assert_eq!(modf(-0.5), (-0.5, 0.0)); // integral -0.0 == 0.0 in ==
+        assert_eq!(modf(0.0), (0.0, 0.0));
     }
 
     #[test]

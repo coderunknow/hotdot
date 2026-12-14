@@ -208,3 +208,16 @@ range_step_decimals, larger_prime, snap in .cpp, RNG family
 (seed/randomize/rand/randd/randf/randfn/rand_from_seed), modf (out-param),
 half-float conversions, i32/u32/u64 integer overloads.
 
+## Round R2 snapshot (2026-12-14 ~09:20 UTC, d2b06cf pending macos)
+
+- RandomPCG + Math::rand family + ease/step_decimals/larger_prime
+  landed (Python-reference pcg32 vectors: seed42 first5 =
+  [492690617, 1919685028, 3561993920, 683038915, 1183706632]).
+- Face3 (7 tests) + RandomNumberGenerator (2 tests) + ClockDirection.
+- Test count now 193 (192 passed + RNG reseed fix in d2b06cf).
+- Deferred: modf (out-param), half-float conversions, i32/u32/u64
+  integer overloads, Face3 operator String + intersects_aabb2
+  fast-path, GDCLASS/bindings everywhere.
+- Known trap re-confirmed: local branch was externally reset mid-session
+  (recovered via fetch + reset --hard origin + file restore).
+
