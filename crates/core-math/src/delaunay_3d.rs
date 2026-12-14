@@ -167,7 +167,10 @@ fn simplex_is_coplanar(points: &[Vector3], simplex: &Simplex) -> bool {
         );
         // This tolerance should not be smaller than the one used with
         // Plane::has_point() when creating the LightmapGI probe BSP tree.
-        if p.distance_to(points[simplex.points[(i + 3) % 4] as usize]).abs() < 0.001 {
+        if p.distance_to(points[simplex.points[(i + 3) % 4] as usize])
+            .abs()
+            < 0.001
+        {
             return true;
         }
     }
@@ -229,8 +232,11 @@ impl Delaunay3D {
         {
             // Create the root simplex spanning all input points.
             let root_idx = simplices.len();
+            // Root simplex references the four synthetic points that
+            // follow the input pool (upstream writes `point_count + 0`
+            // for the first index).
             let mut root = Simplex::new(
-                point_count + 0,
+                point_count,
                 point_count + 1,
                 point_count + 2,
                 point_count + 3,
@@ -319,10 +325,11 @@ impl Delaunay3D {
                     new_simplex.circum_center[1] as f32,
                     new_simplex.circum_center[2] as f32,
                 );
-                let radius2 = (new_simplex.circum_r2 as f64).sqrt() as f32 + 0.0001;
+                let radius2 = new_simplex.circum_r2.sqrt() as f32 + 0.0001;
                 let extents = Vector3::new(radius2, radius2, radius2);
-                let from = Vector3i::from((center - extents) * proportions * ACCEL_GRID_SIZE as f32)
-                    .clampi(0, ACCEL_GRID_SIZE - 1);
+                let from =
+                    Vector3i::from((center - extents) * proportions * ACCEL_GRID_SIZE as f32)
+                        .clampi(0, ACCEL_GRID_SIZE - 1);
                 let to = Vector3i::from((center + extents) * proportions * ACCEL_GRID_SIZE as f32)
                     .clampi(0, ACCEL_GRID_SIZE - 1);
                 let new_idx = simplices.len();
