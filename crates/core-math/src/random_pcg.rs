@@ -136,9 +136,8 @@ impl RandomPCG {
         if proto_exp_offset == 0 {
             return 0.0;
         }
-        let significand = (u64::from(self.rand()) << 32)
-            | u64::from(self.rand())
-            | 0x8000000000000001;
+        let significand =
+            (u64::from(self.rand()) << 32) | u64::from(self.rand()) | 0x8000000000000001;
         let clz = proto_exp_offset.leading_zeros();
         (significand as f64) * (2.0f64).powi(-64 - clz as i32)
     }

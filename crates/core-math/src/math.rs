@@ -511,13 +511,7 @@ pub fn fast_ftoi(value: f32) -> i32 {
 /// `// no ease (raw)` branch, quirk preserved verbatim.
 #[inline]
 pub fn ease(x: f32, c: f32) -> f32 {
-    let x = if x < 0.0 {
-        0.0
-    } else if x > 1.0 {
-        1.0
-    } else {
-        x
-    };
+    let x = x.clamp(0.0, 1.0); // Upstream if-chain; NaN passes through both.
     if c > 0.0 {
         if c < 1.0 {
             1.0 - pow(1.0 - x, 1.0 / c)
@@ -580,36 +574,9 @@ pub fn range_step_decimals(step: f32) -> i32 {
 #[inline]
 pub fn larger_prime(val: u32) -> u32 {
     const PRIMES: [u32; 30] = [
-        5,
-        13,
-        23,
-        47,
-        97,
-        193,
-        389,
-        769,
-        1543,
-        3079,
-        6151,
-        12289,
-        24593,
-        49157,
-        98317,
-        196613,
-        393241,
-        786433,
-        1572869,
-        3145739,
-        6291469,
-        12582917,
-        25165843,
-        50331653,
-        100663319,
-        201326611,
-        402653189,
-        805306457,
-        1610612741,
-        0, // Sentinel (upstream ERR_FAIL).
+        5, 13, 23, 47, 97, 193, 389, 769, 1543, 3079, 6151, 12289, 24593, 49157, 98317, 196613,
+        393241, 786433, 1572869, 3145739, 6291469, 12582917, 25165843, 50331653, 100663319,
+        201326611, 402653189, 805306457, 1610612741, 0, // Sentinel (upstream ERR_FAIL).
     ];
     for &p in PRIMES.iter() {
         if p == 0 {
