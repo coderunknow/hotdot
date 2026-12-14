@@ -59,6 +59,7 @@ impl Pcg32 {
 
 /// Godot `RandomPCG` — seedable PCG32 with upstream's float sampling
 /// tricks (`randd`/`randf`) and Box–Muller `randfn`.
+#[derive(Debug, Clone)]
 pub struct RandomPCG {
     pcg: Pcg32,
     current_seed: u64,
@@ -168,9 +169,7 @@ impl RandomPCG {
         if temp < f64::from(CMP_EPSILON) {
             temp += f64::from(CMP_EPSILON);
         }
-        mean + deviation
-            * (core::f64::consts::TAU * self.randd()).cos()
-            * (-2.0 * temp.ln()).sqrt()
+        mean + deviation * (core::f64::consts::TAU * self.randd()).cos() * (-2.0 * temp.ln()).sqrt()
     }
 
     /// Godot `RandomPCG::rand_weighted` — index picked with probability
@@ -305,7 +304,13 @@ mod tests {
     fn pcg_reference_vectors() {
         // Expected values from an independent Python implementation of
         // pcg32 @ f2547cf (same spec, separate codebase).
-        let expect = [492_690_617, 1_919_685_028, 3_561_993_920, 683_038_915, 1_183_706_632];
+        let expect = [
+            492_690_617,
+            1_919_685_028,
+            3_561_993_920,
+            683_038_915,
+            1_183_706_632,
+        ];
         let mut a = RandomPCG::new(42, RandomPCG::DEFAULT_INC);
         for &e in &expect {
             assert_eq!(a.rand(), e);

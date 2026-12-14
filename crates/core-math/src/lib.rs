@@ -24,12 +24,14 @@ mod a_star;
 mod aabb;
 mod basis;
 mod color;
+mod face3;
 mod geometry3d;
 mod math;
 mod ok_color;
 mod plane;
 mod projection;
 mod quaternion;
+mod random_number_generator;
 mod random_pcg;
 mod rect;
 mod transform2d;
@@ -42,6 +44,7 @@ pub use a_star::{AStar2D, AStar3D};
 pub use aabb::AABB;
 pub use basis::Basis;
 pub use color::Color;
+pub use face3::Face3;
 pub use geometry3d::{
     clip_polygon, get_closest_distance_between_segments, get_closest_point_to_segment,
     get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
@@ -57,12 +60,13 @@ pub use math::{
     is_equal_approx_with_tol, is_finite, is_same, is_zero_approx, larger_prime, lerp, lerp_angle,
     linear_to_db, log, modulo_no_overflow, move_toward, pingpong, posmod_i64, pow, rad_to_deg,
     range_step_decimals, remap, rotate_toward, round, signf, sin, sinh, smoothstep, snap_scalar,
-    snap_scalar_separation, snapped, sqrt, step_decimals, tan, tanh, wrapf, wrapi, EulerOrder,
-    CMP_EPSILON, CMP_EPSILON2, CMP_POINT_IN_PLANE_EPSILON, SQRT12, UNIT_EPSILON,
+    snap_scalar_separation, snapped, sqrt, step_decimals, tan, tanh, wrapf, wrapi, ClockDirection,
+    EulerOrder, CMP_EPSILON, CMP_EPSILON2, CMP_POINT_IN_PLANE_EPSILON, SQRT12, UNIT_EPSILON,
 };
 pub use plane::Plane;
 pub use projection::{Planes, Projection};
 pub use quaternion::Quaternion;
+pub use random_number_generator::RandomNumberGenerator;
 pub use random_pcg::{
     rand, rand_from_seed, randd, randf, randfn, random, random_f64, random_i32, randomize, seed,
     RandomPCG,

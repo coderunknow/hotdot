@@ -505,6 +505,15 @@ pub fn snap_scalar_separation(offset: f32, step: f32, target: f32, separation: f
 pub fn fast_ftoi(value: f32) -> i32 {
     value.round_ties_even() as i32
 }
+/// Godot `ClockDirection` (`math_defs.h`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ClockDirection {
+    /// Upstream `CLOCKWISE` (the `get_plane`/`Plane` default).
+    Clockwise,
+    /// Upstream `COUNTERCLOCKWISE`.
+    CounterClockwise,
+}
+
 /// Godot `Math::ease` — easing curve for `x` in `[0, 1]` (inputs are
 /// clamped): `c > 1` power-out, `0 < c < 1` power-in, `c < 0` inout
 /// (half-and-half), `c == 0` returns `0.0` — upstream's
