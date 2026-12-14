@@ -315,11 +315,7 @@ impl AStar3D {
         }
         if bidirectional {
             self.points.get_mut(&id).unwrap().neighbors.insert(with_id);
-            self.points
-                .get_mut(&with_id)
-                .unwrap()
-                .neighbors
-                .insert(id);
+            self.points.get_mut(&with_id).unwrap().neighbors.insert(id);
         } else {
             self.points.get_mut(&id).unwrap().neighbors.insert(with_id);
             self.points
@@ -516,12 +512,7 @@ impl AStar3D {
     /// `get_id_path`); with `allow_partial_path` a failed search ends
     /// at the closest reached point, otherwise a missing link or
     /// missing id yields an empty path.
-    pub fn get_id_path(
-        &mut self,
-        from_id: i64,
-        to_id: i64,
-        allow_partial_path: bool,
-    ) -> Vec<i64> {
+    pub fn get_id_path(&mut self, from_id: i64, to_id: i64, allow_partial_path: bool) -> Vec<i64> {
         let (Some(a), Some(b)) = (self.points.get(&from_id), self.points.get(&to_id)) else {
             return Vec::new();
         };
@@ -656,7 +647,8 @@ impl AStar3D {
 
                 if new_point {
                     // The position of the new points is already known.
-                    push_heap(&self.points, &mut open_list, open_list.len() - 1, 0, e_id);
+                    let hole = open_list.len() - 1;
+                    push_heap(&self.points, &mut open_list, hole, 0, e_id);
                 } else {
                     let hole = open_list
                         .iter()
@@ -866,12 +858,7 @@ impl AStar2D {
 
     /// Returns the point ids from `from_id` to `to_id` (Godot
     /// `get_id_path`); see [`AStar3D::get_id_path`].
-    pub fn get_id_path(
-        &mut self,
-        from_id: i64,
-        to_id: i64,
-        allow_partial_path: bool,
-    ) -> Vec<i64> {
+    pub fn get_id_path(&mut self, from_id: i64, to_id: i64, allow_partial_path: bool) -> Vec<i64> {
         self.astar.get_id_path(from_id, to_id, allow_partial_path)
     }
 }
