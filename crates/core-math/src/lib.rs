@@ -27,6 +27,7 @@ mod color;
 mod delaunay_2d;
 mod delaunay_3d;
 mod face3;
+mod fastnoise_lite;
 mod geometry2d;
 mod geometry3d;
 mod math;
@@ -53,6 +54,7 @@ pub use color::Color;
 pub use delaunay_2d::{Delaunay2D, Edge, Triangle};
 pub use delaunay_3d::{Delaunay3D, OutputSimplex};
 pub use face3::Face3;
+pub use fastnoise_lite::{FastNoiseLite, FastNoiseLiteEngine, Noise};
 pub use geometry2d::Geometry2D;
 pub use geometry3d::{
     build_box_planes, build_capsule_planes, build_convex_mesh, build_cylinder_planes,
