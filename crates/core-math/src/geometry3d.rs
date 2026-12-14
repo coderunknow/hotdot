@@ -1459,11 +1459,15 @@ fn edt(f: &mut [f32], base: usize, stride: usize, n: usize) {
         z[k + 1] = BIG_VAL;
     }
     k = 0;
-    for q in 0..n {
+    for (q, dq) in d.iter_mut().enumerate() {
         while z[k + 1] < q as f32 {
             k += 1;
         }
-        d[q] = ((q - v[k]) * (q - v[k])) as f32 + f[base + v[k] * stride];
+        // Signed difference: the winning site may sit left of q (e.g.
+        // a late site with f = 0 beats site 0 with f = BIG_VAL), which
+        // upstream's `int` arithmetic handles and `usize` would not.
+        let diff = q as i32 - v[k] as i32;
+        *dq = (diff * diff) as f32 + f[base + v[k] * stride];
     }
     for (i, val) in d.into_iter().enumerate() {
         f[base + i * stride] = val;
@@ -1480,8 +1484,9 @@ pub fn generate_edf(p_voxels: &[bool], p_size: Vector3i, p_negative: bool) -> Ve
     if p_size.x < 0 || p_size.y < 0 || p_size.z < 0 {
         return Vec::new();
     }
-    let float_count =
-        (p_size.x as u32).wrapping_mul(p_size.y as u32).wrapping_mul(p_size.z as u32) as usize;
+    let float_count = (p_size.x as u32)
+        .wrapping_mul(p_size.y as u32)
+        .wrapping_mul(p_size.z as u32) as usize;
     if p_voxels.len() != float_count {
         return Vec::new();
     }
@@ -1513,7 +1518,12 @@ pub fn generate_edf(p_voxels: &[bool], p_size: Vector3i, p_negative: bool) -> Ve
     }
     for i in 0..p_size.y as usize {
         for j in 0..p_size.z as usize {
-            edt(&mut work_memory, i * y_mult + j * z_mult, 1, p_size.x as usize);
+            edt(
+                &mut work_memory,
+                i * y_mult + j * z_mult,
+                1,
+                p_size.x as usize,
+            );
         }
     }
 
