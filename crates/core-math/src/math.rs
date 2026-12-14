@@ -393,14 +393,7 @@ pub fn cubic_interpolate_angle_in_time(
     let post_diff = (post - to_rot) % TAU;
     let post_rot = to_rot + (2.0 * post_diff) % TAU - post_diff;
     cubic_interpolate_in_time(
-        from_rot,
-        to_rot,
-        pre_rot,
-        post_rot,
-        weight,
-        to_t,
-        pre_t,
-        post_t,
+        from_rot, to_rot, pre_rot, post_rot, weight, to_t, pre_t, post_t,
     )
 }
 
@@ -443,7 +436,7 @@ pub fn db_to_linear(db: f32) -> f32 {
 /// Godot `Math::linear_to_db` (upstream `20/ln(10)` constant, f32-rounded).
 #[inline]
 pub fn linear_to_db(linear: f32) -> f32 {
-    log(linear) * 8.6858896
+    log(linear) * 8.685889
 }
 
 /// Godot `Math::division_no_overflow` (i64): `den == -1` wraps instead of

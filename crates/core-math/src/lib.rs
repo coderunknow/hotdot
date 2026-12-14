@@ -54,9 +54,10 @@ pub use math::{
     cubic_interpolate_in_time, db_to_linear, deg_to_rad, division_no_overflow, division_round_up,
     exp, fast_ftoi, floor, fmod, fposmod, fposmodp, fract, inverse_lerp, is_equal_approx,
     is_equal_approx_with_tol, is_finite, is_same, is_zero_approx, lerp, lerp_angle, linear_to_db,
-    log, move_toward, pingpong, posmod_i64, pow, rad_to_deg, remap, rotate_toward, round, signf,
-    sin, sinh, smoothstep, snap_scalar, snap_scalar_separation, snapped, sqrt, tan, tanh, wrapf,
-    wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, CMP_POINT_IN_PLANE_EPSILON, SQRT12, UNIT_EPSILON,
+    log, modulo_no_overflow, move_toward, pingpong, posmod_i64, pow, rad_to_deg, remap,
+    rotate_toward, round, signf, sin, sinh, smoothstep, snap_scalar, snap_scalar_separation,
+    snapped, sqrt, tan, tanh, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2,
+    CMP_POINT_IN_PLANE_EPSILON, SQRT12, UNIT_EPSILON,
 };
 pub use plane::Plane;
 pub use projection::{Planes, Projection};
