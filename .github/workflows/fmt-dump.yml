@@ -1,0 +1,26 @@
+name: fmt-dump
+
+on:
+  push:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  dump:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post rustfmt diff to PR #6
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          cargo fmt --all -- --check > /tmp/fmt.diff 2>&1 || true
+          {
+            echo "### fmt-dump ${GITHUB_SHA::7}"
+            echo '```diff'
+            head -c 60000 /tmp/fmt.diff
+            echo '```'
+          } > /tmp/comment.md
+          gh pr comment 6 --repo coderunknow/hotdot --body-file /tmp/comment.md
