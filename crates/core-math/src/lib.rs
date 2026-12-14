@@ -52,11 +52,13 @@ pub use delaunay_2d::{Delaunay2D, Edge, Triangle};
 pub use face3::Face3;
 pub use geometry2d::Geometry2D;
 pub use geometry3d::{
-    clip_polygon, get_closest_distance_between_segments, get_closest_point_to_segment,
-    get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
-    point_in_projected_triangle, ray_intersects_triangle, segment_intersects_convex,
-    segment_intersects_cylinder, segment_intersects_sphere, segment_intersects_triangle,
-    triangle_get_barycentric_coords, triangle_sphere_intersection_test,
+    build_box_planes, build_capsule_planes, build_cylinder_planes, build_sphere_planes,
+    clip_polygon, compute_convex_mesh_points, get_closest_distance_between_segments,
+    get_closest_point_to_segment, get_closest_point_to_segment_uncapped,
+    get_closest_points_between_segments, point_in_projected_triangle, ray_intersects_triangle,
+    segment_intersects_convex, segment_intersects_cylinder, segment_intersects_sphere,
+    segment_intersects_triangle, triangle_get_barycentric_coords,
+    triangle_sphere_intersection_test,
 };
 pub use math::{
     abs, acos, acosh, angle_difference, asin, asinh, atan, atan2, atanh, ceil, cos, cosh,

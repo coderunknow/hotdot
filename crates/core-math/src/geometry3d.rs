@@ -6,8 +6,8 @@
 //! `None`, an out-of-range cylinder axis yields `None`). Optional
 //! out-parameters become `Option`s: single-out functions return
 //! `Option<Vector3>`, dual-out functions `Option<(Vector3, Vector3)>`.
-//! Deferred: `wrap_geometry`, `build_convex_mesh`/`build_*_planes`,
-//! `compute_convex_mesh_points`, `MeshData::optimize_vertices`, SDF/EDF
+//! Deferred: `wrap_geometry`, `build_convex_mesh`/`MeshData` (needs the
+//! `MeshData` struct), `MeshData::optimize_vertices`, SDF/EDF
 //! generation, `tetrahedralize_delaunay` (needs `delaunay_3d`), the
 //! `Face3`-based paths (Face3 not ported), and the deprecated
 //! pointer-overload variants.
@@ -703,6 +703,144 @@ pub fn clip_polygon(polygon: &[Vector3], plane: Plane) -> Vec<Vector3> {
     clipped
 }
 
+/// Builds the six axis-aligned box planes (Godot
+/// `Geometry3D::build_box_planes`).
+pub fn build_box_planes(extents: Vector3) -> Vec<Plane> {
+    vec![
+        Plane::new(Vector3::new(1.0, 0.0, 0.0), extents.x),
+        Plane::new(Vector3::new(-1.0, 0.0, 0.0), extents.x),
+        Plane::new(Vector3::new(0.0, 1.0, 0.0), extents.y),
+        Plane::new(Vector3::new(0.0, -1.0, 0.0), extents.y),
+        Plane::new(Vector3::new(0.0, 0.0, 1.0), extents.z),
+        Plane::new(Vector3::new(0.0, 0.0, -1.0), extents.z),
+    ]
+}
+
+/// Builds the side + cap planes of a cylinder (Godot
+/// `Geometry3D::build_cylinder_planes`). `axis` is the upstream
+/// `Vector3::Axis` discriminant (0..=2); out-of-range → empty (silent
+/// `ERR_FAIL_INDEX_V`).
+pub fn build_cylinder_planes(radius: f32, height: f32, sides: usize, axis: usize) -> Vec<Plane> {
+    if axis >= 3 {
+        return Vec::new();
+    }
+    let mut planes = Vec::new();
+    let sides_step = core::f32::consts::TAU / sides as f32;
+    for i in 0..sides {
+        let mut normal = Vector3::ZERO;
+        normal[(axis + 1) % 3] = (i as f32 * sides_step).cos();
+        normal[(axis + 2) % 3] = (i as f32 * sides_step).sin();
+        planes.push(Plane::new(normal, radius));
+    }
+    let mut axis_vec = Vector3::ZERO;
+    axis_vec[axis] = 1.0;
+    planes.push(Plane::new(axis_vec, height * 0.5));
+    planes.push(Plane::new(-axis_vec, height * 0.5));
+    planes
+}
+
+/// Builds the latitude/longitude hull planes of a sphere (Godot
+/// `Geometry3D::build_sphere_planes`); axis convention as
+/// [`build_cylinder_planes`].
+pub fn build_sphere_planes(radius: f32, lats: usize, lons: usize, axis: usize) -> Vec<Plane> {
+    if axis >= 3 {
+        return Vec::new();
+    }
+    let mut planes = Vec::new();
+    let mut axis_vec = Vector3::ZERO;
+    axis_vec[axis] = 1.0;
+    let mut axis_neg = Vector3::ZERO;
+    axis_neg[(axis + 1) % 3] = 1.0;
+    axis_neg[(axis + 2) % 3] = 1.0;
+    axis_neg[axis] = -1.0;
+    let lon_step = core::f32::consts::TAU / lons as f32;
+    for i in 0..lons {
+        let mut normal = Vector3::ZERO;
+        normal[(axis + 1) % 3] = (i as f32 * lon_step).cos();
+        normal[(axis + 2) % 3] = (i as f32 * lon_step).sin();
+        planes.push(Plane::new(normal, radius));
+        for j in 1..=lats {
+            let plane_normal = normal.lerp(axis_vec, j as f32 / lats as f32).normalized();
+            planes.push(Plane::new(plane_normal, radius));
+            planes.push(Plane::new(plane_normal * axis_neg, radius));
+        }
+    }
+    planes
+}
+
+/// Builds the side + hemisphere band planes of a capsule (Godot
+/// `Geometry3D::build_capsule_planes`); axis convention as
+/// [`build_cylinder_planes`].
+pub fn build_capsule_planes(
+    radius: f32,
+    height: f32,
+    sides: usize,
+    lats: usize,
+    axis: usize,
+) -> Vec<Plane> {
+    if axis >= 3 {
+        return Vec::new();
+    }
+    let mut planes = Vec::new();
+    let mut axis_vec = Vector3::ZERO;
+    axis_vec[axis] = 1.0;
+    let mut axis_neg = Vector3::ZERO;
+    axis_neg[(axis + 1) % 3] = 1.0;
+    axis_neg[(axis + 2) % 3] = 1.0;
+    axis_neg[axis] = -1.0;
+    let sides_step = core::f32::consts::TAU / sides as f32;
+    for i in 0..sides {
+        let mut normal = Vector3::ZERO;
+        normal[(axis + 1) % 3] = (i as f32 * sides_step).cos();
+        normal[(axis + 2) % 3] = (i as f32 * sides_step).sin();
+        planes.push(Plane::new(normal, radius));
+        for j in 1..=lats {
+            let plane_normal = normal.lerp(axis_vec, j as f32 / lats as f32).normalized();
+            let position = axis_vec * height * 0.5 + plane_normal * radius;
+            planes.push(Plane::from_normal_point(plane_normal, position));
+            planes.push(Plane::from_normal_point(
+                plane_normal * axis_neg,
+                position * axis_neg,
+            ));
+        }
+    }
+    planes
+}
+
+/// All corner points implied by every unique triple of `planes` that
+/// mutually intersect and survive every other plane's half-space test
+/// (Godot `Geometry3D::compute_convex_mesh_points`).
+pub fn compute_convex_mesh_points(planes: &[Plane]) -> Vec<Vector3> {
+    let count = planes.len();
+    let mut points = Vec::new();
+    // Iterate through every unique combination of any three planes.
+    for i in (0..count).rev() {
+        for j in (0..i).rev() {
+            for k in (0..j).rev() {
+                // The point where these planes all cross (if they do).
+                if let Some(point) = planes[i].intersect_3(planes[j], planes[k]) {
+                    // Any *other* plane excluding it (wrong side) discards
+                    // the point.
+                    let mut excluded = false;
+                    for n in 0..count {
+                        if n != i && n != j && n != k {
+                            let dp = planes[n].normal.dot(point);
+                            if dp - planes[n].d > CMP_EPSILON {
+                                excluded = true;
+                                break;
+                            }
+                        }
+                    }
+                    if !excluded {
+                        points.push(point);
+                    }
+                }
+            }
+        }
+    }
+    points
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -934,5 +1072,40 @@ mod tests {
         assert!(clip_polygon(&square, outside_plane).is_empty());
         // Empty input → empty.
         assert!(clip_polygon(&[], plane).is_empty());
+    }
+
+    #[test]
+    fn build_planes_families() {
+        // Box: six axis planes with extent distances.
+        let box_planes = build_box_planes(Vector3::new(1.0, 2.0, 3.0));
+        assert_eq!(box_planes.len(), 6);
+        assert_eq!(box_planes[0].normal, Vector3::new(1.0, 0.0, 0.0));
+        assert!((box_planes[0].d - 1.0).abs() < 1e-6);
+        assert!((box_planes[5].d - 3.0).abs() < 1e-6);
+        // Cylinder: side planes + two caps; out-of-range axis → empty.
+        let cyl = build_cylinder_planes(1.0, 2.0, 4, 0);
+        assert_eq!(cyl.len(), 6);
+        assert!(build_cylinder_planes(1.0, 2.0, 4, 3).is_empty());
+        assert_eq!(cyl[4].normal, Vector3::new(1.0, 0.0, 0.0));
+        assert!((cyl[4].d - 1.0).abs() < 1e-6);
+        // Sphere: lons × (1 + 2×lats) planes.
+        let sph = build_sphere_planes(1.0, 1, 2, 2);
+        assert_eq!(sph.len(), 2 * (1 + 2 * 1));
+        assert!(build_sphere_planes(1.0, 1, 2, 9).is_empty());
+        // Capsule: sides × (1 + 2×lats) planes.
+        let cap = build_capsule_planes(1.0, 2.0, 4, 1, 2);
+        assert_eq!(cap.len(), 4 * (1 + 2 * 1));
+    }
+
+    #[test]
+    fn compute_convex_mesh_points_box() {
+        let planes = build_box_planes(Vector3::ONE);
+        let points = compute_convex_mesh_points(&planes);
+        assert_eq!(points.len(), 8, "box corners: {points:?}");
+        for p in points.iter() {
+            assert!((p.x.abs() - 1.0).abs() < 1e-4, "x {}", p.x);
+            assert!((p.y.abs() - 1.0).abs() < 1e-4, "y {}", p.y);
+            assert!((p.z.abs() - 1.0).abs() < 1e-4, "z {}", p.z);
+        }
     }
 }
