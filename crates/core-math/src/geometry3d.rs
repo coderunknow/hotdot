@@ -1,0 +1,952 @@
+//! `Geometry3D` — port of Godot `core/math/geometry_3d.h` +
+//! `geometry_3d.cpp` (segment intersection and closest-point queries).
+//!
+//! Porting conventions applied: `ERR_FAIL` messages are omitted and the
+//! silent early-returns/defaults are kept (degenerate segments yield
+//! `None`, an out-of-range cylinder axis yields `None`). Optional
+//! out-parameters become `Option`s: single-out functions return
+//! `Option<Vector3>`, dual-out functions `Option<(Vector3, Vector3)>`.
+//! Deferred: `wrap_geometry`, `build_convex_mesh`/`build_*_planes`,
+//! `compute_convex_mesh_points`, `MeshData::optimize_vertices`, SDF/EDF
+//! generation, `tetrahedralize_delaunay` (needs `delaunay_3d`), the
+//! `Face3`-based paths (Face3 not ported), and the deprecated
+//! pointer-overload variants.
+
+use crate::math::CMP_EPSILON;
+use crate::math::CMP_POINT_IN_PLANE_EPSILON;
+use crate::plane::Plane;
+use crate::vector2::Vector2;
+use crate::vector3::Vector3;
+
+/// Closest points between two segments (Godot
+/// `Geometry3D::get_closest_points_between_segments`); based on David
+/// Eberly's distance-between-line-segments algorithm.
+pub fn get_closest_points_between_segments(
+    p0: Vector3,
+    p1: Vector3,
+    q0: Vector3,
+    q1: Vector3,
+) -> (Vector3, Vector3) {
+    let p = p1 - p0;
+    let q = q1 - q0;
+    let r = p0 - q0;
+
+    let a = p.dot(p);
+    let b = p.dot(q);
+    let c = q.dot(q);
+    let d = p.dot(r);
+    let e = q.dot(r);
+
+    let mut s = 0.0;
+    let mut t = 0.0;
+
+    let det = a * c - b * b;
+    if det > CMP_EPSILON {
+        // Non-parallel segments.
+        let bte = b * e;
+        let ctd = c * d;
+
+        if bte <= ctd {
+            // s <= 0.
+            if e <= 0.0 {
+                // t <= 0.
+                s = if -d >= a {
+                    1.0
+                } else if -d > 0.0 {
+                    -d / a
+                } else {
+                    0.0
+                };
+                t = 0.0;
+            } else if e < c {
+                // 0 < t < 1.
+                s = 0.0;
+                t = e / c;
+            } else {
+                // t >= 1.
+                s = if b - d >= a {
+                    1.0
+                } else if b - d > 0.0 {
+                    (b - d) / a
+                } else {
+                    0.0
+                };
+                t = 1.0;
+            }
+        } else {
+            // s > 0.
+            s = bte - ctd;
+            if s >= det {
+                // s >= 1.
+                if b + e <= 0.0 {
+                    // t <= 0.
+                    s = if -d <= 0.0 {
+                        0.0
+                    } else if -d < a {
+                        -d / a
+                    } else {
+                        1.0
+                    };
+                    t = 0.0;
+                } else if b + e < c {
+                    // 0 < t < 1.
+                    s = 1.0;
+                    t = (b + e) / c;
+                } else {
+                    // t >= 1.
+                    s = if b - d <= 0.0 {
+                        0.0
+                    } else if b - d < a {
+                        (b - d) / a
+                    } else {
+                        1.0
+                    };
+                    t = 1.0;
+                }
+            } else {
+                // 0 < s < 1.
+                let ate = a * e;
+                let btd = b * d;
+
+                if ate <= btd {
+                    // t <= 0.
+                    s = if -d <= 0.0 {
+                        0.0
+                    } else if -d >= a {
+                        1.0
+                    } else {
+                        -d / a
+                    };
+                    t = 0.0;
+                } else {
+                    // t > 0.
+                    t = ate - btd;
+                    if t >= det {
+                        // t >= 1.
+                        s = if b - d <= 0.0 {
+                            0.0
+                        } else if b - d >= a {
+                            1.0
+                        } else {
+                            (b - d) / a
+                        };
+                        t = 1.0;
+                    } else {
+                        // 0 < t < 1.
+                        s /= det;
+                        t /= det;
+                    }
+                }
+            }
+        }
+    } else {
+        // Parallel segments.
+        if e <= 0.0 {
+            s = if -d <= 0.0 {
+                0.0
+            } else if -d >= a {
+                1.0
+            } else {
+                -d / a
+            };
+            t = 0.0;
+        } else if e >= c {
+            s = if b - d <= 0.0 {
+                0.0
+            } else if b - d >= a {
+                1.0
+            } else {
+                (b - d) / a
+            };
+            t = 1.0;
+        } else {
+            s = 0.0;
+            t = e / c;
+        }
+    }
+
+    ((1.0 - s) * p0 + s * p1, (1.0 - t) * q0 + t * q1)
+}
+
+/// Distance between two segments (Godot
+/// `Geometry3D::get_closest_distance_between_segments`).
+pub fn get_closest_distance_between_segments(
+    p0: Vector3,
+    p1: Vector3,
+    q0: Vector3,
+    q1: Vector3,
+) -> f32 {
+    let (ps, qt) = get_closest_points_between_segments(p0, p1, q0, q1);
+    (qt - ps).length()
+}
+
+/// Ray-vs-triangle intersection (Godot
+/// `Geometry3D::ray_intersects_triangle`); `t > 0.00001` required.
+/// Returns the hit point, or `None` for parallel/miss/behind-ray.
+pub fn ray_intersects_triangle(
+    from: Vector3,
+    dir: Vector3,
+    v0: Vector3,
+    v1: Vector3,
+    v2: Vector3,
+) -> Option<Vector3> {
+    let e1 = v1 - v0;
+    let e2 = v2 - v0;
+    let h = dir.cross(e2);
+    let a = e1.dot(h);
+    if crate::math::is_zero_approx(a) {
+        return None; // Parallel.
+    }
+
+    let f = 1.0 / a;
+
+    let s = from - v0;
+    let u = f * s.dot(h);
+    if !(0.0..=1.0).contains(&u) {
+        return None;
+    }
+
+    let q = s.cross(e1);
+    let v = f * dir.dot(q);
+    if v < 0.0 || u + v > 1.0 {
+        return None;
+    }
+
+    let t = f * e2.dot(q);
+    if t > 0.00001 {
+        Some(from + dir * t)
+    } else {
+        None // Line intersection but not a ray intersection.
+    }
+}
+
+/// Segment-vs-triangle intersection (Godot
+/// `Geometry3D::segment_intersects_triangle`); `t` must be in
+/// `(CMP_EPSILON, 1]`.
+pub fn segment_intersects_triangle(
+    from: Vector3,
+    to: Vector3,
+    v0: Vector3,
+    v1: Vector3,
+    v2: Vector3,
+) -> Option<Vector3> {
+    let rel = to - from;
+    let e1 = v1 - v0;
+    let e2 = v2 - v0;
+    let h = rel.cross(e2);
+    let a = e1.dot(h);
+    if crate::math::is_zero_approx(a) {
+        return None; // Parallel.
+    }
+
+    let f = 1.0 / a;
+
+    let s = from - v0;
+    let u = f * s.dot(h);
+    if !(0.0..=1.0).contains(&u) {
+        return None;
+    }
+
+    let q = s.cross(e1);
+    let v = f * rel.dot(q);
+    if v < 0.0 || u + v > 1.0 {
+        return None;
+    }
+
+    let t = f * e2.dot(q);
+    if t > CMP_EPSILON && t <= 1.0 {
+        Some(from + rel * t)
+    } else {
+        None // Outside the segment's parameter range.
+    }
+}
+
+/// Segment-vs-sphere intersection (Godot
+/// `Geometry3D::segment_intersects_sphere`); returns
+/// `(intersection, normal)` where the normal points from the sphere
+/// center toward the surface hit.
+pub fn segment_intersects_sphere(
+    from: Vector3,
+    to: Vector3,
+    sphere_pos: Vector3,
+    sphere_radius: f32,
+) -> Option<(Vector3, Vector3)> {
+    let sphere_pos = sphere_pos - from;
+    let rel = to - from;
+    let rel_l = rel.length();
+    if rel_l < CMP_EPSILON {
+        return None; // Both points are the same.
+    }
+    let normal = rel / rel_l;
+
+    let sphere_d = normal.dot(sphere_pos);
+    let ray_distance = sphere_pos.distance_to(normal * sphere_d);
+    if ray_distance >= sphere_radius {
+        return None;
+    }
+
+    let inters_d2 = sphere_radius * sphere_radius - ray_distance * ray_distance;
+    let mut inters_d = sphere_d;
+    if inters_d2 >= CMP_EPSILON {
+        inters_d -= inters_d2.sqrt();
+    }
+
+    // Check in segment.
+    if inters_d < 0.0 || inters_d > rel_l {
+        return None;
+    }
+
+    let result = from + normal * inters_d;
+    let norm = (result - (from + sphere_pos)).normalized();
+    Some((result, norm))
+}
+
+/// Segment-vs-cylinder intersection (Godot
+/// `Geometry3D::segment_intersects_cylinder`); the cylinder is centered
+/// at the origin, `height` tall, with radius `radius` about the given
+/// axis (`0 = x`, `1 = y`, `2 = z`). Returns `(intersection, normal)`;
+/// an out-of-range axis or a degenerate segment yields `None`.
+pub fn segment_intersects_cylinder(
+    from: Vector3,
+    to: Vector3,
+    height: f32,
+    radius: f32,
+    cylinder_axis_index: i32,
+) -> Option<(Vector3, Vector3)> {
+    let rel = to - from;
+    let rel_l = rel.length();
+    if rel_l < CMP_EPSILON {
+        return None; // Both points are the same.
+    }
+
+    if !(0..=2).contains(&cylinder_axis_index) {
+        return None; // Silent ERR_FAIL_COND on the axis index.
+    }
+    let idx = cylinder_axis_index as usize;
+    let mut cylinder_axis = Vector3::ZERO;
+    cylinder_axis[idx] = 1.0;
+
+    // First check if they are parallel.
+    let normal = rel / rel_l;
+    let crs = normal.cross(cylinder_axis);
+    let crs_l = crs.length();
+
+    let axis_dir = if crs_l < CMP_EPSILON {
+        let mut side_axis = Vector3::ZERO;
+        side_axis[(idx + 1) % 3] = 1.0; // Any side axis OK.
+        side_axis
+    } else {
+        crs / crs_l
+    };
+
+    let dist = axis_dir.dot(from);
+    if dist >= radius {
+        return None; // Too far away.
+    }
+
+    // Convert to 2D.
+    let w2 = radius * radius - dist * dist;
+    if w2 < CMP_EPSILON {
+        return None; // Avoid numerical error.
+    }
+    let size = Vector2::new(w2.sqrt(), height * 0.5);
+
+    let side_dir = axis_dir.cross(cylinder_axis).normalized();
+
+    let from2d = Vector2::new(side_dir.dot(from), from[idx]);
+    let to2d = Vector2::new(side_dir.dot(to), to[idx]);
+
+    let mut min = 0.0;
+    let mut max = 1.0;
+    let mut hit_axis: Option<usize> = None;
+
+    for i in 0..2 {
+        let seg_from = from2d[i];
+        let seg_to = to2d[i];
+        let box_begin = -size[i];
+        let box_end = size[i];
+        let (cmin, cmax);
+
+        if seg_from < seg_to {
+            if seg_from > box_end || seg_to < box_begin {
+                return None;
+            }
+            let length = seg_to - seg_from;
+            cmin = if seg_from < box_begin {
+                (box_begin - seg_from) / length
+            } else {
+                0.0
+            };
+            cmax = if seg_to > box_end {
+                (box_end - seg_from) / length
+            } else {
+                1.0
+            };
+        } else {
+            if seg_to > box_end || seg_from < box_begin {
+                return None;
+            }
+            let length = seg_to - seg_from;
+            cmin = if seg_from > box_end {
+                (box_end - seg_from) / length
+            } else {
+                0.0
+            };
+            cmax = if seg_to < box_begin {
+                (box_begin - seg_from) / length
+            } else {
+                1.0
+            };
+        }
+
+        if cmin > min {
+            min = cmin;
+            hit_axis = Some(i);
+        }
+        if cmax < max {
+            max = cmax;
+        }
+        if max < min {
+            return None;
+        }
+    }
+
+    // Convert to 3D again.
+    let result = from + rel * min;
+    let mut res_normal = result;
+
+    if hit_axis == Some(0) {
+        res_normal[idx] = 0.0;
+    } else {
+        let mut axis_side = (idx + 1) % 3;
+        res_normal[axis_side] = 0.0;
+        axis_side = (axis_side + 1) % 3;
+        res_normal[axis_side] = 0.0;
+    }
+
+    res_normal = res_normal.normalized();
+
+    Some((result, res_normal))
+}
+
+/// Segment-vs-convex-hull intersection (Godot
+/// `Geometry3D::segment_intersects_convex`); `planes` are the hull's
+/// planes (any finite representation). Returns `(intersection, normal)`
+/// of the front-facing plane entered first.
+pub fn segment_intersects_convex(
+    from: Vector3,
+    to: Vector3,
+    planes: &[Plane],
+) -> Option<(Vector3, Vector3)> {
+    let mut min = -1e20;
+    let mut max = 1e20;
+
+    let rel = to - from;
+    let rel_l = rel.length();
+    if rel_l < CMP_EPSILON {
+        return None;
+    }
+
+    let dir = rel / rel_l;
+    let mut min_index: Option<usize> = None;
+
+    for (i, p) in planes.iter().enumerate() {
+        let den = p.normal.dot(dir);
+
+        if den.abs() <= CMP_EPSILON {
+            if p.is_point_over(from) {
+                return None; // Separating plane.
+            }
+            continue; // Ignore parallel plane.
+        }
+
+        let dist = -p.distance_to(from) / den;
+
+        if den > 0.0 {
+            // Backwards facing plane.
+            if dist < max {
+                max = dist;
+            }
+        } else if dist > min {
+            // Front facing plane.
+            min = dist;
+            min_index = Some(i);
+        }
+    }
+
+    if max <= min || min < 0.0 || min > rel_l {
+        return None; // No intersection.
+    }
+    let min_index = min_index?; // Upstream: min_index == -1 → no hit.
+
+    Some((from + dir * min, planes[min_index].normal))
+}
+
+/// Closest point on the capped segment `[a, b]` (Godot
+/// `Geometry3D::get_closest_point_to_segment`).
+pub fn get_closest_point_to_segment(point: Vector3, a: Vector3, b: Vector3) -> Vector3 {
+    let p = point - a;
+    let n = b - a;
+    let l2 = n.length_squared();
+    if l2 < 1e-20 {
+        return a; // Both points are the same, just give any.
+    }
+
+    let d = n.dot(p) / l2;
+
+    if d <= 0.0 {
+        a // Before first point.
+    } else if d >= 1.0 {
+        b // After last point.
+    } else {
+        a + n * d // Inside.
+    }
+}
+
+/// Closest point on the *infinite* line through `a` and `b` (Godot
+/// `Geometry3D::get_closest_point_to_segment_uncapped`).
+pub fn get_closest_point_to_segment_uncapped(point: Vector3, a: Vector3, b: Vector3) -> Vector3 {
+    let p = point - a;
+    let n = b - a;
+    let l2 = n.length_squared();
+    if l2 < 1e-20 {
+        return a; // Both points are the same, just give any.
+    }
+
+    let d = n.dot(p) / l2;
+    a + n * d
+}
+
+/// Whether `point` lies inside the triangle `v1/v2/v3` as projected
+/// onto its plane (Godot `Geometry3D::point_in_projected_triangle`).
+pub fn point_in_projected_triangle(point: Vector3, v1: Vector3, v2: Vector3, v3: Vector3) -> bool {
+    let face_n = (v1 - v3).cross(v1 - v2);
+
+    let n1 = (point - v3).cross(point - v2);
+    if face_n.dot(n1) < 0.0 {
+        return false;
+    }
+
+    let n2 = (v1 - v3).cross(v1 - point);
+    if face_n.dot(n2) < 0.0 {
+        return false;
+    }
+
+    let n3 = (v1 - point).cross(v1 - v2);
+    face_n.dot(n3) >= 0.0
+}
+
+/// Barycentric coordinates `(u, v, w)` of `pos` w.r.t. triangle
+/// `a/b/c` (Godot `Geometry3D::triangle_get_barycentric_coords`);
+/// a degenerate triangle yields `Vector3::ZERO`.
+pub fn triangle_get_barycentric_coords(
+    a: Vector3,
+    b: Vector3,
+    c: Vector3,
+    pos: Vector3,
+) -> Vector3 {
+    let v0 = b - a;
+    let v1 = c - a;
+    let v2 = pos - a;
+
+    let d00 = v0.dot(v0);
+    let d01 = v0.dot(v1);
+    let d11 = v1.dot(v1);
+    let d20 = v2.dot(v0);
+    let d21 = v2.dot(v1);
+    let denom = d00 * d11 - d01 * d01;
+    if denom == 0.0 {
+        return Vector3::ZERO; // Invalid triangle.
+    }
+    let v = (d11 * d20 - d01 * d21) / denom;
+    let w = (d00 * d21 - d01 * d20) / denom;
+    let u = 1.0 - v - w;
+    Vector3::new(u, v, w)
+}
+
+/// Sphere-vs-triangle contact test (Godot
+/// `Geometry3D::triangle_sphere_intersection_test`); returns
+/// `(triangle_contact, sphere_contact)` when the sphere touches the
+/// triangle.
+///
+/// Note: like upstream, once an edge reaches the "within cylinder
+/// radius but past both vertex spheres" state the loop breaks instead
+/// of trying the remaining edges — kept verbatim for parity.
+pub fn triangle_sphere_intersection_test(
+    triangle_a: Vector3,
+    triangle_b: Vector3,
+    triangle_c: Vector3,
+    normal: Vector3,
+    sphere_pos: Vector3,
+    sphere_radius: f32,
+) -> Option<(Vector3, Vector3)> {
+    let d = normal.dot(sphere_pos) - normal.dot(triangle_a);
+
+    if d > sphere_radius || d < -sphere_radius {
+        return None; // Not touching the plane of the face.
+    }
+
+    let contact = sphere_pos - normal * d;
+
+    // 2nd) Test inside triangle.
+    if point_in_projected_triangle(contact, triangle_a, triangle_b, triangle_c) {
+        return Some((contact, sphere_pos - normal * sphere_radius));
+    }
+
+    // 3rd) Test inside edge cylinders.
+    let verts = [triangle_a, triangle_b, triangle_c, triangle_a];
+
+    for i in 0..3 {
+        let n1 = verts[i] - verts[i + 1];
+        let n2 = sphere_pos - verts[i + 1];
+
+        let axis = n1.cross(n2).cross(n1).normalized();
+
+        let ad = axis.dot(n2);
+        if ad.abs() > sphere_radius {
+            continue; // No chance with this edge, too far away.
+        }
+
+        // 4th) Test inside edge points.
+        let sphere_at = n1.dot(n2);
+        if sphere_at >= 0.0 && sphere_at < n1.dot(n1) {
+            return Some((
+                sphere_pos - axis * axis.dot(n2),
+                sphere_pos - axis * sphere_radius,
+            ));
+        }
+
+        let r2 = sphere_radius * sphere_radius;
+
+        if n2.length_squared() < r2 {
+            let n = (sphere_pos - verts[i + 1]).normalized();
+            return Some((verts[i + 1], sphere_pos - n * sphere_radius));
+        }
+
+        if n2.distance_squared_to(n1) < r2 {
+            let n = (sphere_pos - verts[i]).normalized();
+            return Some((verts[i], sphere_pos - n * sphere_radius));
+        }
+
+        break; // Upstream gives up on further edges here (parity).
+    }
+
+    None
+}
+
+/// Clips `polygon` against `plane`, keeping the side the plane's
+/// normal points away from (Godot `Geometry3D::clip_polygon`); the
+/// result is the input when fully inside and empty when fully
+/// outside.
+pub fn clip_polygon(polygon: &[Vector3], plane: Plane) -> Vec<Vector3> {
+    const LOC_INSIDE: i32 = 1;
+    const LOC_BOUNDARY: i32 = 0;
+    const LOC_OUTSIDE: i32 = -1;
+
+    if polygon.is_empty() {
+        return polygon.to_vec();
+    }
+
+    let mut location_cache = Vec::with_capacity(polygon.len());
+    let mut inside_count = 0;
+    let mut outside_count = 0;
+
+    for point in polygon {
+        let dist = plane.distance_to(*point);
+        if dist < -CMP_POINT_IN_PLANE_EPSILON {
+            location_cache.push(LOC_INSIDE);
+            inside_count += 1;
+        } else if dist > CMP_POINT_IN_PLANE_EPSILON {
+            location_cache.push(LOC_OUTSIDE);
+            outside_count += 1;
+        } else {
+            location_cache.push(LOC_BOUNDARY);
+        }
+    }
+
+    if outside_count == 0 {
+        return polygon.to_vec(); // No changes.
+    } else if inside_count == 0 {
+        return Vec::new(); // Empty.
+    }
+
+    let mut previous = polygon.len() - 1;
+    let mut clipped = Vec::new();
+
+    for (index, loc) in location_cache.iter().copied().enumerate() {
+        if loc == LOC_OUTSIDE {
+            if location_cache[previous] == LOC_INSIDE {
+                let v1 = polygon[previous];
+                let v2 = polygon[index];
+
+                let segment = v1 - v2;
+                let den = plane.normal.dot(segment);
+                let dist = -(plane.distance_to(v1) / den);
+                clipped.push(v1 + segment * dist);
+            }
+        } else {
+            let v1 = polygon[index];
+            if loc == LOC_INSIDE && location_cache[previous] == LOC_OUTSIDE {
+                let v2 = polygon[previous];
+                let segment = v1 - v2;
+                let den = plane.normal.dot(segment);
+                let dist = -(plane.distance_to(v1) / den);
+                clipped.push(v1 + segment * dist);
+            }
+
+            clipped.push(v1);
+        }
+
+        previous = index;
+    }
+
+    clipped
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::math::is_equal_approx;
+
+    fn v(x: f32, y: f32, z: f32) -> Vector3 {
+        Vector3::new(x, y, z)
+    }
+
+    /// Unit triangle in the z = 0 plane.
+    fn tri() -> (Vector3, Vector3, Vector3) {
+        (v(0.0, 0.0, 0.0), v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0))
+    }
+
+    #[test]
+    fn ray_and_segment_vs_triangle() {
+        let (v0, v1, v2) = tri();
+        // Ray from above, pointing down: hits the triangle interior.
+        let hit = ray_intersects_triangle(v(0.25, 0.25, 1.0), v(0.0, 0.0, -1.0), v0, v1, v2);
+        let p = hit.expect("ray should hit");
+        assert!(is_equal_approx(p.z, 0.0));
+        // Parallel ray misses.
+        assert!(ray_intersects_triangle(v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0), v0, v1, v2).is_none());
+        // Ray pointing away misses (t <= 0.00001).
+        assert!(
+            ray_intersects_triangle(v(0.25, 0.25, 1.0), v(0.0, 0.0, 1.0), v0, v1, v2).is_none()
+        );
+
+        // Segment crossing the plane inside the triangle.
+        let s = segment_intersects_triangle(v(0.25, 0.25, 1.0), v(0.25, 0.25, -1.0), v0, v1, v2)
+            .expect("segment should hit");
+        assert!(is_equal_approx(s.z, 0.0));
+        // Segment stopping short of the plane misses.
+        assert!(
+            segment_intersects_triangle(v(0.25, 0.25, 1.0), v(0.25, 0.25, 0.5), v0, v1, v2)
+                .is_none()
+        );
+        // Segment past the triangle in-plane misses (v out of range).
+        assert!(
+            segment_intersects_triangle(v(2.0, 2.0, 1.0), v(2.0, 2.0, -1.0), v0, v1, v2).is_none()
+        );
+    }
+
+    #[test]
+    fn segment_vs_sphere() {
+        // Segment through the unit sphere centered at origin.
+        let (res, norm) = segment_intersects_sphere(
+            v(-2.0, 0.0, 0.0),
+            v(2.0, 0.0, 0.0),
+            v(0.0, 0.0, 0.0),
+            1.0,
+        )
+        .expect("should hit");
+        // First hit entering the sphere.
+        assert!(is_equal_approx(res.x, -1.0));
+        assert!(is_equal_approx(norm.x, -1.0));
+        // Degenerate segment.
+        assert!(
+            segment_intersects_sphere(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
+                .is_none()
+        );
+        // Segment stops before the sphere.
+        assert!(
+            segment_intersects_sphere(v(-2.0, 0.0, 0.0), v(-1.5, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
+                .is_none()
+        );
+        // Segment passes beside the sphere.
+        assert!(
+            segment_intersects_sphere(v(-2.0, 5.0, 0.0), v(2.0, 5.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn segment_vs_cylinder() {
+        // Vertical segment through the z-axis cylinder r = 1, h = 2.
+        let hit = segment_intersects_cylinder(v(0.0, 0.0, -3.0), v(0.0, 0.0, 3.0), 2.0, 1.0, 2)
+            .expect("should hit");
+        let (res, _) = hit;
+        assert!(is_equal_approx(res.z, -1.0));
+        // Segment far outside the radius.
+        assert!(
+            segment_intersects_cylinder(v(5.0, 0.0, -3.0), v(5.0, 0.0, 3.0), 2.0, 1.0, 2)
+                .is_none()
+        );
+        // Out-of-range axis → silent failure.
+        assert!(
+            segment_intersects_cylinder(v(0.0, 0.0, -3.0), v(0.0, 0.0, 3.0), 2.0, 1.0, 3)
+                .is_none()
+        );
+        // Degenerate segment.
+        assert!(
+            segment_intersects_cylinder(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 2.0, 1.0, 2)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn segment_vs_convex_box() {
+        // Unit box [-1, 1]^3 as six planes with outward normals.
+        let planes = [
+            Plane::from_normal_point(v(1.0, 0.0, 0.0), v(1.0, 0.0, 0.0)),
+            Plane::from_normal_point(v(-1.0, 0.0, 0.0), v(-1.0, 0.0, 0.0)),
+            Plane::from_normal_point(v(0.0, 1.0, 0.0), v(0.0, 1.0, 0.0)),
+            Plane::from_normal_point(v(0.0, -1.0, 0.0), v(0.0, -1.0, 0.0)),
+            Plane::from_normal_point(v(0.0, 0.0, 1.0), v(0.0, 0.0, 1.0)),
+            Plane::from_normal_point(v(0.0, 0.0, -1.0), v(0.0, 0.0, -1.0)),
+        ];
+        // Segment entering through the -x face.
+        let (res, norm) =
+            segment_intersects_convex(v(-3.0, 0.0, 0.0), v(3.0, 0.0, 0.0), &planes)
+                .expect("should hit");
+        assert!(is_equal_approx(res.x, -1.0));
+        assert!(is_equal_approx(norm.x, -1.0));
+        // Segment entirely outside a face (parallel + over) misses.
+        assert!(
+            segment_intersects_convex(v(-3.0, 5.0, 0.0), v(3.0, 5.0, 0.0), &planes).is_none()
+        );
+        // Degenerate segment.
+        assert!(segment_intersects_convex(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), &planes).is_none());
+    }
+
+    #[test]
+    fn closest_points_between_segments() {
+        // Perpendicular crossing segments share the origin.
+        let (ps, qt) = get_closest_points_between_segments(
+            v(-1.0, 0.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(0.0, -1.0, 0.0),
+            v(0.0, 1.0, 0.0),
+        );
+        assert!(ps.distance_to(qt) < 1e-5);
+        assert!(ps.length() < 1e-5);
+        // Parallel segments: distance = vertical gap.
+        let d = get_closest_distance_between_segments(
+            v(0.0, 0.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(0.0, 2.0, 0.0),
+            v(1.0, 2.0, 0.0),
+        );
+        assert!(is_equal_approx(d, 2.0));
+        // Disjoint collinear segments: distance = gap along the line.
+        let d = get_closest_distance_between_segments(
+            v(0.0, 0.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(3.0, 0.0, 0.0),
+            v(4.0, 0.0, 0.0),
+        );
+        assert!(is_equal_approx(d, 2.0));
+    }
+
+    #[test]
+    fn closest_point_capped_vs_uncapped() {
+        let a = v(0.0, 0.0, 0.0);
+        let b = v(1.0, 0.0, 0.0);
+        // Beyond the end: capped clamps to b, uncapped projects past it.
+        assert_eq!(get_closest_point_to_segment(v(2.0, 1.0, 0.0), a, b), b);
+        let uncapped = get_closest_point_to_segment_uncapped(v(2.0, 1.0, 0.0), a, b);
+        assert!(is_equal_approx(uncapped.x, 2.0));
+        // Mid-segment: both give the projection.
+        let mid = get_closest_point_to_segment(v(0.5, 3.0, 0.0), a, b);
+        assert!(is_equal_approx(mid.x, 0.5));
+        assert!(is_equal_approx(mid.y, 0.0));
+        // Degenerate segment gives an endpoint.
+        assert_eq!(get_closest_point_to_segment(v(9.0, 9.0, 9.0), a, a), a);
+        assert_eq!(get_closest_point_to_segment_uncapped(v(9.0, 9.0, 9.0), a, a), a);
+    }
+
+    #[test]
+    fn point_in_triangle_and_barycentric() {
+        let (v0, v1, v2) = tri();
+        assert!(point_in_projected_triangle(v(0.2, 0.2, 5.0), v0, v1, v2));
+        assert!(!point_in_projected_triangle(v(0.9, 0.9, 5.0), v0, v1, v2));
+        assert!(!point_in_projected_triangle(v(-0.1, 0.5, 5.0), v0, v1, v2));
+
+        let bary = triangle_get_barycentric_coords(v0, v1, v2, v(0.25, 0.25, 0.0));
+        assert!(is_equal_approx(bary.x, 0.5));
+        assert!(is_equal_approx(bary.y, 0.25));
+        assert!(is_equal_approx(bary.z, 0.25));
+        // Degenerate triangle → ZERO.
+        assert_eq!(
+            triangle_get_barycentric_coords(v0, v0, v0, v(1.0, 1.0, 1.0)),
+            Vector3::ZERO
+        );
+    }
+
+    #[test]
+    fn triangle_sphere_contacts() {
+        let (v0, v1, v2) = tri();
+        let normal = v(0.0, 0.0, 1.0);
+        // Sphere hovering over the triangle interior.
+        let (tri_contact, sph_contact) = triangle_sphere_intersection_test(
+            v0,
+            v1,
+            v2,
+            normal,
+            v(0.25, 0.25, 0.5),
+            1.0,
+        )
+        .expect("should touch");
+        assert!(is_equal_approx(tri_contact.z, 0.0));
+        assert!(is_equal_approx(sph_contact.z, -0.5));
+        // Sphere far above the plane misses.
+        assert!(
+            triangle_sphere_intersection_test(v0, v1, v2, normal, v(0.25, 0.25, 5.0), 1.0)
+                .is_none()
+        );
+        // Sphere beside the triangle but within the plane band and the
+        // first edge's vertex sphere: hits the vertex.
+        let (tri_contact, _) = triangle_sphere_intersection_test(
+            v0,
+            v1,
+            v2,
+            normal,
+            v(1.2, 0.0, 0.0),
+            0.5,
+        )
+        .expect("should touch near vertex");
+        assert!(tri_contact.distance_to(v1) < 1e-5);
+    }
+
+    #[test]
+    fn clip_polygon_against_plane() {
+        // Unit square in the z = 0 plane, clipped by x = 0.5 (normal +x
+        // keeps the x <= 0.5 side).
+        let square = [
+            v(0.0, 0.0, 0.0),
+            v(1.0, 0.0, 0.0),
+            v(1.0, 1.0, 0.0),
+            v(0.0, 1.0, 0.0),
+        ];
+        let plane = Plane::from_normal_point(v(1.0, 0.0, 0.0), v(0.5, 0.0, 0.0));
+        let clipped = clip_polygon(&square, plane);
+        assert_eq!(clipped.len(), 4);
+        for p in &clipped {
+            assert!(p.x <= 0.5 + CMP_POINT_IN_PLANE_EPSILON);
+        }
+        // Fully inside → unchanged.
+        let inside_plane = Plane::from_normal_point(v(1.0, 0.0, 0.0), v(5.0, 0.0, 0.0));
+        assert_eq!(clip_polygon(&square, inside_plane), square.to_vec());
+        // Fully outside → empty.
+        let outside_plane = Plane::from_normal_point(v(-1.0, 0.0, 0.0), v(5.0, 0.0, 0.0));
+        assert!(clip_polygon(&square, outside_plane).is_empty());
+        // Empty input → empty.
+        assert!(clip_polygon(&[], plane).is_empty());
+    }
+}

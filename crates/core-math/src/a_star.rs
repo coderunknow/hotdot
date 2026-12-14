@@ -15,6 +15,7 @@
 //! tie resolution may differ from C++ — flagged for differential
 //! validation.
 
+use crate::geometry3d::get_closest_point_to_segment;
 use crate::vector2::Vector2;
 use crate::vector3::Vector3;
 use std::collections::hash_map::DefaultHasher;
@@ -136,24 +137,6 @@ fn pop_heap(points: &PointMap, arr: &mut [i64]) {
     let value = arr[last - 1];
     arr[last - 1] = arr[0];
     adjust_heap(points, arr, 0, last - 1, value);
-}
-
-/// Godot `Geometry3D::get_closest_point_to_segment`.
-fn closest_point_to_segment(p: Vector3, a: Vector3, b: Vector3) -> Vector3 {
-    let pd = p - a;
-    let n = b - a;
-    let l2 = n.length_squared();
-    if l2 < 1e-20 {
-        return a;
-    }
-    let d = n.dot(pd) / l2;
-    if d <= 0.0 {
-        a
-    } else if d >= 1.0 {
-        b
-    } else {
-        a + n * d
-    }
 }
 
 /// A* pathfinding over a weighted, directed graph of `Vector3` points
@@ -482,7 +465,7 @@ impl AStar3D {
             if !(from.enabled && to.enabled) {
                 continue;
             }
-            let p = closest_point_to_segment(point, from.pos, to.pos);
+            let p = get_closest_point_to_segment(point, from.pos, to.pos);
             let d = point.distance_squared_to(p);
             if d < closest_dist {
                 closest_point = p;

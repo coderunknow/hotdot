@@ -24,6 +24,7 @@ mod a_star;
 mod aabb;
 mod basis;
 mod color;
+mod geometry3d;
 mod math;
 mod ok_color;
 mod plane;
@@ -40,12 +41,19 @@ pub use a_star::{AStar2D, AStar3D};
 pub use aabb::AABB;
 pub use basis::Basis;
 pub use color::Color;
+pub use geometry3d::{
+    clip_polygon, get_closest_distance_between_segments, get_closest_point_to_segment,
+    get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
+    point_in_projected_triangle, ray_intersects_triangle, segment_intersects_convex,
+    segment_intersects_cylinder, segment_intersects_sphere, segment_intersects_triangle,
+    triangle_get_barycentric_coords, triangle_sphere_intersection_test,
+};
 pub use math::{
     acos, angle_difference, asin, ceil, cubic_interpolate, cubic_interpolate_in_time, deg_to_rad,
     floor, fmod, fposmod, fposmodp, inverse_lerp, is_equal_approx, is_equal_approx_with_tol,
     is_finite, is_same, is_zero_approx, lerp, lerp_angle, posmod_i64, pow, rad_to_deg, remap,
-    round, signf, smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2, SQRT12,
-    UNIT_EPSILON,
+    round, signf, smoothstep, snapped, wrapf, wrapi, EulerOrder, CMP_EPSILON, CMP_EPSILON2,
+    CMP_POINT_IN_PLANE_EPSILON, SQRT12, UNIT_EPSILON,
 };
 pub use plane::Plane;
 pub use projection::{Planes, Projection};

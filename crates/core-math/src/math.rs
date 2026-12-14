@@ -9,6 +9,10 @@ use core::f32::consts::{PI, TAU};
 /// Godot's float comparison epsilon (`CMP_EPSILON`, `math_defs.h`).
 pub const CMP_EPSILON: f32 = 0.00001;
 
+/// Point-on-plane comparison epsilon (`CMP_POINT_IN_PLANE_EPSILON`,
+/// `math_defs.h`).
+pub const CMP_POINT_IN_PLANE_EPSILON: f32 = 0.00001;
+
 /// Unit-size tolerance (`UNIT_EPSILON`, `math_defs.h`; default build,
 /// no `PRECISE_MATH_CHECKS`).
 pub const UNIT_EPSILON: f32 = 0.001;
