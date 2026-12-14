@@ -20,6 +20,7 @@
 //! build. The `precision=double` build variant is a future feature flag.
 #![deny(unsafe_code, missing_docs)]
 
+mod a_star;
 mod aabb;
 mod basis;
 mod color;
@@ -35,6 +36,7 @@ mod vector2;
 mod vector3;
 mod vector4;
 
+pub use a_star::{AStar2D, AStar3D};
 pub use aabb::AABB;
 pub use basis::Basis;
 pub use color::Color;
