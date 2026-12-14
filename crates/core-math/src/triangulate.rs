@@ -109,8 +109,9 @@ impl Triangulate {
         };
         let mut relaxed = false;
         let mut nv = n;
-        // Error-detection counter: resets on every emitted triangle.
-        let mut count = 2 * nv;
+        // Error-detection counter (signed like upstream's int so the
+        // post-decrement can go negative before the trigger fires).
+        let mut count: i32 = 2 * nv as i32;
         let mut v_idx = nv - 1;
         while nv > 2 {
             let trigger = count <= 0;
@@ -121,7 +122,7 @@ impl Triangulate {
                     return false;
                 }
                 // Aligned vertices may need the relaxed pass; retry once.
-                count = 2 * nv;
+                count = 2 * nv as i32;
                 relaxed = true;
             }
             // Three consecutive vertices of the current polygon.
@@ -146,7 +147,7 @@ impl Triangulate {
                     values[s] = values[s + 1];
                 }
                 nv -= 1;
-                count = 2 * nv;
+                count = 2 * nv as i32;
             }
         }
         true
