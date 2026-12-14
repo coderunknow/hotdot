@@ -4807,16 +4807,16 @@ mod tests {
         n.set_domain_warp_fractal_octaves(2);
         assert_eq!(n.get_domain_warp_fractal_octaves(), 2);
         n.set_domain_warp_fractal_lacunarity(1.123e+00);
-        assert!(
-            (n.get_domain_warp_fractal_lacunarity() - 1.123e+00).abs() < 1e-6,
-        );
+        assert!((n.get_domain_warp_fractal_lacunarity() - 1.123e+00).abs() < 1e-6,);
         n.set_domain_warp_fractal_gain(1.23e-01);
         assert!((n.get_domain_warp_fractal_gain() - 1.23e-01).abs() < 1e-6);
     }
 
     /// Samples `(i, i)` for `i in 0..32`, mirroring the upstream helper.
     fn samples_2d(n: &FastNoiseLite) -> Vec<f32> {
-        (0..32).map(|i| n.get_noise_2d(i as f32, i as f32)).collect()
+        (0..32)
+            .map(|i| n.get_noise_2d(i as f32, i as f32))
+            .collect()
     }
 
     fn samples_3d(n: &FastNoiseLite) -> Vec<f32> {
