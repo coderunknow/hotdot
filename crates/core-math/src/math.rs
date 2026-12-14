@@ -690,6 +690,160 @@ pub fn atanh(x: f32) -> f32 {
     x.atanh()
 }
 
+/// Godot `Math::sinc` — normalized sinc (`sin(x)/x`, 1 at 0).
+#[inline]
+pub fn sinc(x: f32) -> f32 {
+    if x == 0.0 {
+        1.0
+    } else {
+        sin(x) / x
+    }
+}
+
+/// Godot `Math::sincn` — sinc in cycles (`sinc(PI * x)`).
+#[inline]
+pub fn sincn(x: f32) -> f32 {
+    sinc(PI * x)
+}
+
+/// Godot `Math::atan2`.
+#[inline]
+pub fn atan2(y: f32, x: f32) -> f32 {
+    y.atan2(x)
+}
+
+/// Godot `Math::log1p` — `ln(1 + x)` accurate for small `x`.
+#[inline]
+pub fn log1p(x: f32) -> f32 {
+    x.ln_1p()
+}
+
+/// Godot `Math::log2`.
+#[inline]
+pub fn log2(x: f32) -> f32 {
+    x.log2()
+}
+
+/// Godot `Math::is_nan` (upstream `p_val != p_val`).
+#[inline]
+pub fn is_nan(v: f32) -> bool {
+    v.is_nan()
+}
+
+/// Godot `Math::is_inf` — `|v| == INF` (sign-agnostic; NaN → false).
+#[inline]
+pub fn is_inf(v: f32) -> bool {
+    v.is_infinite()
+}
+
+/// Godot `Math::halfbits_to_floatbits` — IEEE binary16 → binary32 bit
+/// pattern (subnormals normalized, NaN/Inf payloads preserved).
+#[inline]
+pub fn halfbits_to_floatbits(half: u16) -> u32 {
+    let h_exp = half & 0x7c00;
+    let f_sgn = (u32::from(half) & 0x8000) << 16;
+    match h_exp {
+        0x0000 => {
+            // 0 or subnormal.
+            let mut h_sig = half & 0x03ff;
+            if h_sig == 0 {
+                return f_sgn; // Signed zero.
+            }
+            // Normalize the subnormal significand (upstream loop).
+            let mut exp_shift = 0u16;
+            h_sig <<= 1;
+            while (h_sig & 0x0400) == 0 {
+                h_sig <<= 1;
+                exp_shift += 1;
+            }
+            let f_exp = ((127 - 15 - i32::from(exp_shift)) as u32) << 23;
+            let f_sig = (u32::from(h_sig & 0x03ff)) << 13;
+            f_sgn + f_exp + f_sig
+        }
+        0x7c00 => {
+            // Inf or NaN: all-ones exponent + copied significand.
+            f_sgn + 0x7f80_0000 + (u32::from(half & 0x03ff) << 13)
+        }
+        _ => {
+            // Normalized: adjust the exponent and shift.
+            f_sgn + ((u32::from(half & 0x7fff) + 0x1c000) << 13)
+        }
+    }
+}
+
+/// Godot `Math::half_to_float` (the `halfptr_to_float` pointer overload
+/// is subsumed by this value form).
+#[inline]
+pub fn half_to_float(half: u16) -> f32 {
+    f32::from_bits(halfbits_to_floatbits(half))
+}
+
+/// Godot `Math::make_half_float` — IEEE binary32 → binary16 with
+/// upstream's denormal policy: inputs below `2^-15` become `0`
+/// (`// denormals do not work for 3D, convert to zero`).
+#[inline]
+pub fn make_half_float(value: f32) -> u16 {
+    let x = value.to_bits();
+    let sign = (x >> 31) as u16;
+    let mantissa = x & ((1 << 23) - 1);
+    let exponent = x & (0xff << 23);
+    if exponent >= 0x4780_0000 {
+        // Overflow → Inf; NaN keeps an all-ones significand.
+        let mantissa = if mantissa != 0 && exponent == (0xff << 23) {
+            (1 << 23) - 1
+        } else {
+            0
+        };
+        (sign << 15) | (0x1f << 10) | ((mantissa >> 13) as u16)
+    } else if exponent <= 0x3800_0000 {
+        0 // Denormals/zero → 0 (upstream quirk above).
+    } else {
+        (sign << 15) | (((exponent - 0x3800_0000) >> 13) as u16) | ((mantissa >> 13) as u16)
+    }
+}
+
+/// Godot `Math::division_no_overflow` (i32 overload; `den == -1` wraps
+/// instead of panicking on `i32::MIN / -1`).
+#[inline]
+pub fn division_no_overflow_i32(num: i32, den: i32) -> i32 {
+    if den == -1 {
+        num.wrapping_neg()
+    } else {
+        num / den
+    }
+}
+
+/// Godot `Math::modulo_no_overflow` (i32 overload).
+#[inline]
+pub fn modulo_no_overflow_i32(num: i32, den: i32) -> i32 {
+    if den == -1 {
+        0
+    } else {
+        num % den
+    }
+}
+
+/// Godot `Math::division_round_up` (i32 overload).
+#[inline]
+pub fn division_round_up_i32(num: i32, den: i32) -> i32 {
+    let offset = if num < 0 && den < 0 { 1 } else { -1 };
+    (num + den + offset) / den
+}
+
+/// Godot `Math::division_round_up` (u32 overload). Upstream assumes
+/// `num + den` does not overflow (documented there).
+#[inline]
+pub fn division_round_up_u32(num: u32, den: u32) -> u32 {
+    (num + den - 1) / den
+}
+
+/// Godot `Math::division_round_up` (u64 overload; same no-overflow
+/// assumption as upstream).
+#[inline]
+pub fn division_round_up_u64(num: u64, den: u64) -> u64 {
+    (num + den - 1) / den
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -868,5 +1022,68 @@ mod tests {
         assert_eq!(larger_prime(5), 13);
         assert_eq!(larger_prime(1610612740), 1610612741);
         assert_eq!(larger_prime(1610612741), 0); // Table exhausted.
+    }
+
+    #[test]
+    fn trig_gaps_and_sinc() {
+        assert!((atan2(1.0, 1.0) - PI / 4.0).abs() <= EPS);
+        assert!((atan2(0.0, -1.0) - PI).abs() <= EPS);
+        assert_eq!(sinc(0.0), 1.0);
+        assert!(sinc(PI).abs() <= EPS);
+        assert!((sincn(0.0) - 1.0).abs() <= EPS);
+        assert!((sincn(1.0)).abs() <= EPS); // sinc(PI) ≈ 0
+        assert!((log1p(0.0)).abs() <= EPS);
+        assert!((log2(8.0) - 3.0).abs() <= EPS);
+        assert!(is_nan(f32::NAN));
+        assert!(!is_nan(1.0));
+        assert!(is_inf(f32::INFINITY));
+        assert!(is_inf(f32::NEG_INFINITY));
+        assert!(!is_inf(f32::NAN));
+    }
+
+    #[test]
+    fn half_float_conversions() {
+        // Exact binary16 encodings.
+        assert_eq!(half_to_float(0x3c00), 1.0);
+        assert_eq!(half_to_float(0x0000), 0.0);
+        assert_eq!(half_to_float(0x8000).to_bits(), (-0.0f32).to_bits());
+        assert!(half_to_float(0x7c00).is_infinite());
+        assert!(!half_to_float(0x7c00).is_sign_negative());
+        assert!(half_to_float(0xfc00).is_infinite());
+        assert!(half_to_float(0xfc00).is_sign_negative());
+        assert!(half_to_float(0x7e00).is_nan()); // NaN payload kept.
+        // Subnormal 2^-24 normalizes in f32.
+        let sub = half_to_float(0x0001);
+        assert!(sub > 0.0 && sub < 1e-6);
+        // make_half_float: exact encodings + specials.
+        assert_eq!(make_half_float(1.0), 0x3c00);
+        assert_eq!(make_half_float(0.0), 0x0000);
+        assert_eq!(make_half_float(2.0), 0x4000);
+        assert_eq!(make_half_float(-2.0), 0xc000);
+        assert_eq!(make_half_float(f32::INFINITY), 0x7c00);
+        assert_eq!(make_half_float(f32::NEG_INFINITY), 0xfc00);
+        assert_eq!(make_half_float(f32::NAN) & 0x7c00, 0x7c00);
+        // Upstream denormal policy: below 2^-15 → 0.
+        assert_eq!(make_half_float(1e-8), 0);
+        // Round-trips of exactly representable values.
+        for &v in &[0.5f32, -0.25, 61440.0, -0.1] {
+            let back = half_to_float(make_half_float(v));
+            assert!((back - v).abs() <= v.abs() * 0.001 + 1e-6, "{v} -> {back}");
+        }
+    }
+
+    #[test]
+    fn integer_overloads() {
+        assert_eq!(division_no_overflow_i32(i32::MIN, -1), i32::MIN);
+        assert_eq!(division_no_overflow_i32(7, -2), -3);
+        assert_eq!(modulo_no_overflow_i32(7, -1), 0);
+        assert_eq!(modulo_no_overflow_i32(-7, 2), -1); // Truncating %.
+        assert_eq!(division_round_up_i32(7, 2), 4);
+        assert_eq!(division_round_up_i32(-7, 2), -3);
+        assert_eq!(division_round_up_u32(7, 2), 4);
+        assert_eq!(division_round_up_u32(0, 5), 0);
+        assert_eq!(division_round_up_u64(7, 2), 4);
+        assert_eq!(division_round_up_u64(6, 3), 2);
+        assert_eq!(division_round_up_u64(0, 5), 0);
     }
 }
