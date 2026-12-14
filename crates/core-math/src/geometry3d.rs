@@ -761,15 +761,21 @@ mod tests {
             segment_intersects_sphere(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0);
         assert!(degenerate.is_none());
         // Segment stops before the sphere.
-        assert!(
-            segment_intersects_sphere(v(-2.0, 0.0, 0.0), v(-1.5, 0.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
-                .is_none()
-        );
+        assert!(segment_intersects_sphere(
+            v(-2.0, 0.0, 0.0),
+            v(-1.5, 0.0, 0.0),
+            v(0.0, 0.0, 0.0),
+            1.0
+        )
+        .is_none());
         // Segment passes beside the sphere.
-        assert!(
-            segment_intersects_sphere(v(-2.0, 5.0, 0.0), v(2.0, 5.0, 0.0), v(0.0, 0.0, 0.0), 1.0)
-                .is_none()
-        );
+        assert!(segment_intersects_sphere(
+            v(-2.0, 5.0, 0.0),
+            v(2.0, 5.0, 0.0),
+            v(0.0, 0.0, 0.0),
+            1.0
+        )
+        .is_none());
     }
 
     #[test]
@@ -781,18 +787,15 @@ mod tests {
         assert!(is_equal_approx(res.z, -1.0));
         // Segment far outside the radius.
         assert!(
-            segment_intersects_cylinder(v(5.0, 0.0, -3.0), v(5.0, 0.0, 3.0), 2.0, 1.0, 2)
-                .is_none()
+            segment_intersects_cylinder(v(5.0, 0.0, -3.0), v(5.0, 0.0, 3.0), 2.0, 1.0, 2).is_none()
         );
         // Out-of-range axis → silent failure.
         assert!(
-            segment_intersects_cylinder(v(0.0, 0.0, -3.0), v(0.0, 0.0, 3.0), 2.0, 1.0, 3)
-                .is_none()
+            segment_intersects_cylinder(v(0.0, 0.0, -3.0), v(0.0, 0.0, 3.0), 2.0, 1.0, 3).is_none()
         );
         // Degenerate segment.
         assert!(
-            segment_intersects_cylinder(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 2.0, 1.0, 2)
-                .is_none()
+            segment_intersects_cylinder(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), 2.0, 1.0, 2).is_none()
         );
     }
 
@@ -808,15 +811,12 @@ mod tests {
             Plane::from_normal_point(v(0.0, 0.0, -1.0), v(0.0, 0.0, -1.0)),
         ];
         // Segment entering through the -x face.
-        let (res, norm) =
-            segment_intersects_convex(v(-3.0, 0.0, 0.0), v(3.0, 0.0, 0.0), &planes)
-                .expect("should hit");
+        let (res, norm) = segment_intersects_convex(v(-3.0, 0.0, 0.0), v(3.0, 0.0, 0.0), &planes)
+            .expect("should hit");
         assert!(is_equal_approx(res.x, -1.0));
         assert!(is_equal_approx(norm.x, -1.0));
         // Segment entirely outside a face (parallel + over) misses.
-        assert!(
-            segment_intersects_convex(v(-3.0, 5.0, 0.0), v(3.0, 5.0, 0.0), &planes).is_none()
-        );
+        assert!(segment_intersects_convex(v(-3.0, 5.0, 0.0), v(3.0, 5.0, 0.0), &planes).is_none());
         // Degenerate segment.
         let miss = segment_intersects_convex(v(0.0, 0.0, 0.0), v(0.0, 0.0, 0.0), &planes);
         assert!(miss.is_none());
