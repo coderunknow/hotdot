@@ -4319,9 +4319,7 @@ impl Default for FastNoiseLite {
             .set_domain_warp_amp(s.domain_warp_amplitude);
         s.domain_warp_noise.set_frequency(s.domain_warp_frequency);
         s.domain_warp_noise
-            .set_fractal_type(convert_domain_warp_fractal_type(
-                s.domain_warp_fractal_type,
-            ));
+            .set_fractal_type(convert_domain_warp_fractal_type(s.domain_warp_fractal_type));
         s.domain_warp_noise
             .set_fractal_octaves(s.domain_warp_fractal_octaves);
         s.domain_warp_noise
@@ -4491,7 +4489,8 @@ impl FastNoiseLite {
     /// Sets the domain warp algorithm.
     pub fn set_domain_warp_type(&mut self, domain_warp_type: DomainWarpType) {
         self.domain_warp_type = domain_warp_type;
-        self.domain_warp_noise.set_domain_warp_type(domain_warp_type);
+        self.domain_warp_noise
+            .set_domain_warp_type(domain_warp_type);
     }
 
     /// Returns the domain warp algorithm.
@@ -4529,9 +4528,7 @@ impl FastNoiseLite {
     ) {
         self.domain_warp_fractal_type = domain_warp_fractal_type;
         self.domain_warp_noise
-            .set_fractal_type(convert_domain_warp_fractal_type(
-                domain_warp_fractal_type,
-            ));
+            .set_fractal_type(convert_domain_warp_fractal_type(domain_warp_fractal_type));
     }
 
     /// Returns the domain warp fractal mode.
@@ -4580,9 +4577,7 @@ impl Noise for FastNoiseLite {
         let mut p_x = x + self.offset.x;
         if self.domain_warp_enabled {
             let y_dummy = 0.0;
-            let warped = self
-                .domain_warp_noise
-                .domain_warp_2d(p_x, y_dummy);
+            let warped = self.domain_warp_noise.domain_warp_2d(p_x, y_dummy);
             p_x = warped.0;
         }
         self.get_noise_2d(p_x, 0.0)
@@ -4631,10 +4626,16 @@ mod tests {
         assert_eq!(n.get_fractal_octaves(), 5);
         assert!((n.get_fractal_lacunarity() - 2.0).abs() < 1e-6);
         assert!((n.get_fractal_gain() - 0.5).abs() < 1e-6);
-        assert_eq!(n.get_cellular_distance_function(), CellularDistanceFunction::Euclidean);
+        assert_eq!(
+            n.get_cellular_distance_function(),
+            CellularDistanceFunction::Euclidean,
+        );
         assert_eq!(n.get_cellular_return_type(), CellularReturnType::Distance);
         assert!(!n.is_domain_warp_enabled());
-        assert_eq!(n.get_domain_warp_fractal_type(), DomainWarpFractalType::Progressive);
+        assert_eq!(
+            n.get_domain_warp_fractal_type(),
+            DomainWarpFractalType::Progressive,
+        );
         assert!((n.get_domain_warp_amplitude() - 3e+01).abs() < 1e-6);
         assert!((n.get_domain_warp_frequency() - 0.05).abs() < 1e-6);
         assert_eq!(n.get_domain_warp_fractal_octaves(), 5);
@@ -4779,7 +4780,10 @@ mod tests {
             CellularDistanceFunction::Manhattan
         );
         n.set_cellular_return_type(CellularReturnType::Distance2Sub);
-        assert_eq!(n.get_cellular_return_type(), CellularReturnType::Distance2Sub);
+        assert_eq!(
+            n.get_cellular_return_type(),
+            CellularReturnType::Distance2Sub,
+        );
         n.set_cellular_jitter(1.23e-01);
         assert!((n.get_cellular_jitter() - 1.23e-01).abs() < 1e-6);
         n.set_domain_warp_enabled(true);
@@ -4787,7 +4791,10 @@ mod tests {
         n.set_domain_warp_enabled(false);
         assert!(!n.is_domain_warp_enabled());
         n.set_domain_warp_type(DomainWarpType::OpenSimplex2Reduced);
-        assert_eq!(n.get_domain_warp_type(), DomainWarpType::OpenSimplex2Reduced);
+        assert_eq!(
+            n.get_domain_warp_type(),
+            DomainWarpType::OpenSimplex2Reduced,
+        );
         n.set_domain_warp_amplitude(1.23e-01);
         assert!((n.get_domain_warp_amplitude() - 1.23e-01).abs() < 1e-6);
         n.set_domain_warp_frequency(1.23e-01);
@@ -4800,7 +4807,9 @@ mod tests {
         n.set_domain_warp_fractal_octaves(2);
         assert_eq!(n.get_domain_warp_fractal_octaves(), 2);
         n.set_domain_warp_fractal_lacunarity(1.123e+00);
-        assert!((n.get_domain_warp_fractal_lacunarity() - 1.123e+00).abs() < 1e-6);
+        assert!(
+            (n.get_domain_warp_fractal_lacunarity() - 1.123e+00).abs() < 1e-6,
+        );
         n.set_domain_warp_fractal_gain(1.23e-01);
         assert!((n.get_domain_warp_fractal_gain() - 1.23e-01).abs() < 1e-6);
     }
