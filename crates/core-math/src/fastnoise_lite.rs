@@ -3361,12 +3361,7 @@ impl FastNoiseLiteEngine {
         self.finish_cellular(&mut distance0, &mut distance1, closest_hash)
     }
 
-    fn finish_cellular(
-        &self,
-        distance0: &mut f32,
-        distance1: &mut f32,
-        closest_hash: i32,
-    ) -> f32 {
+    fn finish_cellular(&self, distance0: &mut f32, distance1: &mut f32, closest_hash: i32) -> f32 {
         if self.cellular_distance_function == CellularDistanceFunction::Euclidean
             && (self.cellular_return_type as u8) >= (CellularReturnType::Distance as u8)
         {
@@ -3545,7 +3540,7 @@ impl FastNoiseLiteEngine {
 
         // One cubic row along x at (y, z). Upstream inlines the four
         // val_coord calls into every CubicLerp argument.
-    #[allow(clippy::too_many_arguments)]
+        #[allow(clippy::too_many_arguments)]
         fn vc(seed: i32, xs: f32, x0: i32, x1: i32, x2: i32, x3: i32, y: i32, z: i32) -> f32 {
             FastNoiseLiteEngine::cubic_lerp(
                 FastNoiseLiteEngine::val_coord_3d(seed, x0, y, z),
@@ -3869,7 +3864,11 @@ impl FastNoiseLiteEngine {
         let hash0 = Self::hash_2d(seed, x0, y0) & (255 << 1);
         let hash1 = Self::hash_2d(seed, x1, y0) & (255 << 1);
 
-        let lx0x = Self::lerp(RAND_VECS_2D[hash0 as usize], RAND_VECS_2D[hash1 as usize], xs);
+        let lx0x = Self::lerp(
+            RAND_VECS_2D[hash0 as usize],
+            RAND_VECS_2D[hash1 as usize],
+            xs,
+        );
         let ly0x = Self::lerp(
             RAND_VECS_2D[(hash0 | 1) as usize],
             RAND_VECS_2D[(hash1 | 1) as usize],
@@ -3879,7 +3878,11 @@ impl FastNoiseLiteEngine {
         let hash0 = Self::hash_2d(seed, x0, y1) & (255 << 1);
         let hash1 = Self::hash_2d(seed, x1, y1) & (255 << 1);
 
-        let lx1x = Self::lerp(RAND_VECS_2D[hash0 as usize], RAND_VECS_2D[hash1 as usize], xs);
+        let lx1x = Self::lerp(
+            RAND_VECS_2D[hash0 as usize],
+            RAND_VECS_2D[hash1 as usize],
+            xs,
+        );
         let ly1x = Self::lerp(
             RAND_VECS_2D[(hash0 | 1) as usize],
             RAND_VECS_2D[(hash1 | 1) as usize],
@@ -3925,7 +3928,11 @@ impl FastNoiseLiteEngine {
         let hash0 = Self::hash_3d(seed, x0, y0, z0) & (255 << 2);
         let hash1 = Self::hash_3d(seed, x1, y0, z0) & (255 << 2);
 
-        let lx0x = Self::lerp(RAND_VECS_3D[hash0 as usize], RAND_VECS_3D[hash1 as usize], xs);
+        let lx0x = Self::lerp(
+            RAND_VECS_3D[hash0 as usize],
+            RAND_VECS_3D[hash1 as usize],
+            xs,
+        );
         let ly0x = Self::lerp(
             RAND_VECS_3D[(hash0 | 1) as usize],
             RAND_VECS_3D[(hash1 | 1) as usize],
@@ -3940,7 +3947,11 @@ impl FastNoiseLiteEngine {
         let hash0 = Self::hash_3d(seed, x0, y1, z0) & (255 << 2);
         let hash1 = Self::hash_3d(seed, x1, y1, z0) & (255 << 2);
 
-        let lx1x = Self::lerp(RAND_VECS_3D[hash0 as usize], RAND_VECS_3D[hash1 as usize], xs);
+        let lx1x = Self::lerp(
+            RAND_VECS_3D[hash0 as usize],
+            RAND_VECS_3D[hash1 as usize],
+            xs,
+        );
         let ly1x = Self::lerp(
             RAND_VECS_3D[(hash0 | 1) as usize],
             RAND_VECS_3D[(hash1 | 1) as usize],
@@ -3959,7 +3970,11 @@ impl FastNoiseLiteEngine {
         let hash0 = Self::hash_3d(seed, x0, y0, z1) & (255 << 2);
         let hash1 = Self::hash_3d(seed, x1, y0, z1) & (255 << 2);
 
-        let lx0x = Self::lerp(RAND_VECS_3D[hash0 as usize], RAND_VECS_3D[hash1 as usize], xs);
+        let lx0x = Self::lerp(
+            RAND_VECS_3D[hash0 as usize],
+            RAND_VECS_3D[hash1 as usize],
+            xs,
+        );
         let ly0x = Self::lerp(
             RAND_VECS_3D[(hash0 | 1) as usize],
             RAND_VECS_3D[(hash1 | 1) as usize],
@@ -3974,7 +3989,11 @@ impl FastNoiseLiteEngine {
         let hash0 = Self::hash_3d(seed, x0, y1, z1) & (255 << 2);
         let hash1 = Self::hash_3d(seed, x1, y1, z1) & (255 << 2);
 
-        let lx1x = Self::lerp(RAND_VECS_3D[hash0 as usize], RAND_VECS_3D[hash1 as usize], xs);
+        let lx1x = Self::lerp(
+            RAND_VECS_3D[hash0 as usize],
+            RAND_VECS_3D[hash1 as usize],
+            xs,
+        );
         let ly1x = Self::lerp(
             RAND_VECS_3D[(hash0 | 1) as usize],
             RAND_VECS_3D[(hash1 | 1) as usize],
