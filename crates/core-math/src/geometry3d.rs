@@ -9,8 +9,7 @@
 //! out-parameters become `Option`s: single-out functions return
 //! `Option<Vector3>`, dual-out functions `Option<(Vector3, Vector3)>`.
 //! Deferred: `wrap_geometry` (voxel flood-fill port), SDF/EDF
-//! generation, `tetrahedralize_delaunay` (needs `delaunay_3d`), and
-//! the deprecated pointer-overload variants.
+//! generation, and the deprecated pointer-overload variants.
 
 use std::collections::HashMap;
 
@@ -1037,6 +1036,19 @@ pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
     mesh
 }
 
+/// Tetrahedralizes a point set into flat index quadruples (Godot
+/// `Geometry3D::tetrahedralize_delaunay`).
+pub fn tetrahedralize_delaunay(points: &[Vector3]) -> Vec<i32> {
+    let tetr = crate::delaunay_3d::Delaunay3D::tetrahedralize(points);
+    let mut tetrahedrons = Vec::with_capacity(4 * tetr.len());
+    for simplex in tetr.iter() {
+        for &p in simplex.points.iter() {
+            tetrahedrons.push(p as i32);
+        }
+    }
+    tetrahedrons
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1369,5 +1381,25 @@ mod tests {
         assert_eq!(mesh.vertices.len(), 4, "unreferenced vertex dropped");
         assert_eq!(mesh.vertices[0], Vector3::new(0.0, 0.0, 1.0));
         assert_eq!(mesh.vertices[3], Vector3::new(1.0, 0.0, 1.0));
+    }
+
+    #[test]
+    fn tetrahedralize_delaunay_flat_indices() {
+        let pts = [
+            Vector3::new(-1.0, -1.0, -1.0),
+            Vector3::new(1.0, -1.0, -1.0),
+            Vector3::new(1.0, 1.0, -1.0),
+            Vector3::new(-1.0, 1.0, -1.0),
+            Vector3::new(0.0, 0.0, 1.0),
+        ];
+        let flat = tetrahedralize_delaunay(&pts);
+        assert!(!flat.is_empty());
+        assert_eq!(flat.len() % 4, 0, "flat quadruples: {flat:?}");
+        for &idx in flat.iter() {
+            assert!(
+                idx >= 0 && (idx as usize) < pts.len(),
+                "index {idx} out of range"
+            );
+        }
     }
 }

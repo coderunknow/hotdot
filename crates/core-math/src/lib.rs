@@ -25,6 +25,7 @@ mod aabb;
 mod basis;
 mod color;
 mod delaunay_2d;
+mod delaunay_3d;
 mod face3;
 mod geometry2d;
 mod geometry3d;
@@ -50,6 +51,7 @@ pub use aabb::AABB;
 pub use basis::Basis;
 pub use color::Color;
 pub use delaunay_2d::{Delaunay2D, Edge, Triangle};
+pub use delaunay_3d::{Delaunay3D, OutputSimplex};
 pub use face3::Face3;
 pub use geometry2d::Geometry2D;
 pub use geometry3d::{
@@ -59,8 +61,8 @@ pub use geometry3d::{
     get_closest_point_to_segment_uncapped, get_closest_points_between_segments,
     point_in_projected_triangle, ray_intersects_triangle, segment_intersects_convex,
     segment_intersects_cylinder, segment_intersects_sphere, segment_intersects_triangle,
-    triangle_get_barycentric_coords, triangle_sphere_intersection_test, MeshData, MeshEdge,
-    MeshFace,
+    tetrahedralize_delaunay, triangle_get_barycentric_coords, triangle_sphere_intersection_test,
+    MeshData, MeshEdge, MeshFace,
 };
 pub use math::{
     abs, acos, acosh, angle_difference, asin, asinh, atan, atan2, atanh, ceil, cos, cosh,
