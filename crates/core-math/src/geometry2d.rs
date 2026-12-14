@@ -504,6 +504,15 @@ mod tests {
             Vector2::new(1.0, 0.0),
         );
         assert!(miss.is_none());
+        // Regression: denom == CMP_EPSILON exactly is NOT zero-approx
+        // (upstream uses a strict < test), so this pair still intersects.
+        let eps_hit = Geometry2D::line_intersects_line(
+            Vector2::new(0.0, 0.0),
+            Vector2::new(1.0, 0.0),
+            Vector2::new(0.0, 1.0),
+            Vector2::new(0.0, CMP_EPSILON),
+        );
+        assert!(eps_hit.unwrap().length() <= TOL);
 
         // Crossing segments.
         let hit = Geometry2D::segment_intersects_segment(
