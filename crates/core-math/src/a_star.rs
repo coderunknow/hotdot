@@ -97,7 +97,7 @@ fn worse(points: &PointMap, a: i64, b: i64) -> bool {
 
 /// Port of `SortArray::push_heap` (first = 0): sift `value` up from
 /// `hole` while the parent is worse.
-fn push_heap(points: &PointMap, arr: &mut Vec<i64>, hole: usize, top: usize, value: i64) {
+fn push_heap(points: &PointMap, arr: &mut [i64], hole: usize, top: usize, value: i64) {
     let mut hole = hole;
     let mut parent = (hole as i64 - 1) / 2;
     while hole > top && worse(points, arr[parent as usize], value) {
@@ -110,7 +110,7 @@ fn push_heap(points: &PointMap, arr: &mut Vec<i64>, hole: usize, top: usize, val
 
 /// Port of `SortArray::adjust_heap` (first = 0): sift the hole down,
 /// then push `value` back up.
-fn adjust_heap(points: &PointMap, arr: &mut Vec<i64>, hole: usize, len: usize, value: i64) {
+fn adjust_heap(points: &PointMap, arr: &mut [i64], hole: usize, len: usize, value: i64) {
     let top = hole;
     let mut hole = hole;
     let mut second_child = 2 * hole + 2;
@@ -131,7 +131,7 @@ fn adjust_heap(points: &PointMap, arr: &mut Vec<i64>, hole: usize, len: usize, v
 
 /// Port of `SortArray::pop_heap(first, last)`: move the root to the
 /// last slot and sift the previous last element down over `len - 1`.
-fn pop_heap(points: &PointMap, arr: &mut Vec<i64>) {
+fn pop_heap(points: &PointMap, arr: &mut [i64]) {
     let last = arr.len();
     let value = arr[last - 1];
     arr[last - 1] = arr[0];
@@ -475,7 +475,7 @@ impl AStar3D {
     pub fn get_closest_position_in_segment(&self, point: Vector3) -> Vector3 {
         let mut closest_dist = f32::INFINITY;
         let mut closest_point = Vector3::ZERO;
-        for (key, _) in &self.segments {
+        for key in self.segments.keys() {
             let (Some(from), Some(to)) = (self.points.get(&key.0), self.points.get(&key.1)) else {
                 continue;
             };
@@ -1025,6 +1025,7 @@ mod tests {
         assert!(a.is_point_disabled(1));
         assert!(!a.is_point_disabled(0));
         assert!(!a.is_point_disabled(99)); // missing → not disabled
+
         // Path must skip the disabled middle point.
         assert!(a.get_id_path(0, 2, false).is_empty());
         // Closest point honors the flag; ties keep the lowest id.

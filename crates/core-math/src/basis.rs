@@ -1114,12 +1114,14 @@ impl Basis {
         // Constants mirror upstream's exact evaluation: double-literal
         // expressions stored into `real_t` (f32) stay double until that
         // store, while `real_t`/`real_t` ops stay f32 — keeps rotate_sh
-        // bit-identical to Godot instead of double-rounding.
-        const C3: f32 = 0.94617469575; // (3*sqrt(5))/(4*sqrt(pi))
-        const C4: f32 = -0.31539156525; // (-sqrt(5))/(4*sqrt(pi))
-        const C5: f32 = 0.54627421529; // (sqrt(15))/(4*sqrt(pi))
-        const C_SCALE: f32 = (1.0f64 / 0.91529123286551084f64) as f32;
-        const C_SCALE_INV: f32 = 0.91529123286551084f64 as f32;
+        // bit-identical to Godot instead of double-rounding. Literals are
+        // the shortest round-trip forms of the upstream values (same
+        // IEEE bits).
+        const C3: f32 = 0.9461747; // (3*sqrt(5))/(4*sqrt(pi))
+        const C4: f32 = -0.31539157; // (-sqrt(5))/(4*sqrt(pi))
+        const C5: f32 = 0.54627424; // (sqrt(15))/(4*sqrt(pi))
+        const C_SCALE: f32 = (1.0f64 / 0.9152912328655108f64) as f32;
+        const C_SCALE_INV: f32 = 0.9152912328655108f64 as f32;
         const RC2: f32 = (1.5853309190550713f64 * C_SCALE as f64) as f32;
         const C4_DIV_C3: f32 = C4 / C3;
         const C4_DIV_C3_X2: f32 = (C4 / C3) * 2.0;
