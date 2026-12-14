@@ -291,3 +291,25 @@ the by-value form) and String-formatting APIs.
   `is_zero_approx` free-fn for f32, dead-code cascade from a missing
   `wrap_geometry` re-export, `too_many_arguments`/`needless_late_init`
   in the wrap helpers, `identity-op`/`unnecessary_cast` in tests.
+
+## Round R8 snapshot (2026-12-14, ~20:30 UTC)
+
+- **R8 — FastNoiseLite F5 (3.41/3.64)**: `crates/core-math/src/
+  fastnoise_lite.rs` (4843 lines) — `FastNoiseLiteEngine` (all noise/
+  fractal/cellular/domain-warp paths, i32 wrapping, FastFloor, exact
+  enum discriminants), `FastNoiseLite` wrapper (two engines, offset
+  Vector3, faithful upstream 1d double-offset quirk), `trait Noise`
+  with upstream `noise.h` signatures, `Noise` re-export (10 names).
+- 1628 float literals shortened to f32-shortest round-trip (clippy
+  `excessive-precision`), 4 tables re-verified f32-identical after the
+  rewrite. 8 tests — 2 ported structural upstream cases with their
+  setups (cellular freq-1.0 + TYPE_SIMPLEX warp).
+- CI: **240 tests green on ubuntu/windows/macos @ `3a6590e`; clippy +
+  fmt + bench SUCCESS @ `9d94810`**. Five annotation-driven fmt rounds:
+  GRADIENTS_3D indent-based fill, break-after-`=` vec bindings,
+  fn_call_width 60 (lx0x/lx1x), chain width 60 (samples_2d),
+  assert! single-arg vs assert_eq! multi-arg shapes. Temporary
+  fmt-dump workflow added (posted full diff to PR — annotations were
+  empty) and removed after green.
+- Deferred, documented in-file: Image texture APIs, GDVIRTUAL/bindings,
+  f64 mode.
