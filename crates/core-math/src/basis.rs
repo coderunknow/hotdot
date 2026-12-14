@@ -1111,16 +1111,20 @@ impl Basis {
     /// Rotates spherical-harmonic coefficients in place (Godot
     /// `rotate_sh`; John Hable's public-domain method).
     pub fn rotate_sh(&self, values: &mut [f32; 9]) {
-        const C3: f64 = 0.94617469575; // (3*sqrt(5))/(4*sqrt(pi))
-        const C4: f64 = -0.31539156525; // (-sqrt(5))/(4*sqrt(pi))
-        const C5: f64 = 0.54627421529; // (sqrt(15))/(4*sqrt(pi))
-        const C_SCALE: f64 = 1.0 / 0.9152912328655108;
-        const C_SCALE_INV: f64 = 0.9152912328655108;
-        const RC2: f64 = 1.5853309190550713 * C_SCALE;
-        const C4_DIV_C3: f64 = C4 / C3;
-        const C4_DIV_C3_X2: f64 = (C4 / C3) * 2.0;
-        const SCALE_DST2: f64 = C3 * C_SCALE_INV;
-        const SCALE_DST4: f64 = C5 * C_SCALE_INV;
+        // Constants mirror upstream's exact evaluation: double-literal
+        // expressions stored into `real_t` (f32) stay double until that
+        // store, while `real_t`/`real_t` ops stay f32 — keeps rotate_sh
+        // bit-identical to Godot instead of double-rounding.
+        const C3: f32 = 0.94617469575; // (3*sqrt(5))/(4*sqrt(pi))
+        const C4: f32 = -0.31539156525; // (-sqrt(5))/(4*sqrt(pi))
+        const C5: f32 = 0.54627421529; // (sqrt(15))/(4*sqrt(pi))
+        const C_SCALE: f32 = (1.0f64 / 0.91529123286551084f64) as f32;
+        const C_SCALE_INV: f32 = 0.91529123286551084f64 as f32;
+        const RC2: f32 = (1.5853309190550713f64 * C_SCALE as f64) as f32;
+        const C4_DIV_C3: f32 = C4 / C3;
+        const C4_DIV_C3_X2: f32 = (C4 / C3) * 2.0;
+        const SCALE_DST2: f32 = C3 * C_SCALE_INV;
+        const SCALE_DST4: f32 = C5 * C_SCALE_INV;
 
         let src = *values;
 
@@ -1140,7 +1144,7 @@ impl Basis {
         values[3] = m01 * src[1] - m02 * src[2] + m00 * src[3];
 
         let sh0 = src[7] + src[8] + src[8] - src[5];
-        let sh1 = src[4] + (RC2 as f32) * src[6] + src[7] + src[8];
+        let sh1 = src[4] + RC2 * src[6] + src[7] + src[8];
         let sh2 = src[4];
         let sh3 = -src[7];
         let sh4 = -src[5];
@@ -1164,7 +1168,7 @@ impl Basis {
         let sh0_y = sh0 * m10;
         let mut d0 = sh0_x * m10;
         let mut d1 = sh0_y * m20;
-        let mut d2 = sh0 * (m20 * m20 + C4_DIV_C3 as f32);
+        let mut d2 = sh0 * (m20 * m20 + C4_DIV_C3);
         let mut d3 = sh0_x * m20;
         let mut d4 = sh0_x * m00 - sh0_y * m10;
 
@@ -1173,7 +1177,7 @@ impl Basis {
         let sh1_y = sh1 * m12;
         d0 += sh1_x * m12;
         d1 += sh1_y * m22;
-        d2 += sh1 * (m22 * m22 + C4_DIV_C3 as f32);
+        d2 += sh1 * (m22 * m22 + C4_DIV_C3);
         d3 += sh1_x * m22;
         d4 += sh1_x * m02 - sh1_y * m12;
 
@@ -1182,7 +1186,7 @@ impl Basis {
         let sh2_y = sh2 * r2y;
         d0 += sh2_x * r2y;
         d1 += sh2_y * r2z;
-        d2 += sh2 * (r2z * r2z + C4_DIV_C3_X2 as f32);
+        d2 += sh2 * (r2z * r2z + C4_DIV_C3_X2);
         d3 += sh2_x * r2z;
         d4 += sh2_x * r2x - sh2_y * r2y;
 
@@ -1191,7 +1195,7 @@ impl Basis {
         let sh3_y = sh3 * r3y;
         d0 += sh3_x * r3y;
         d1 += sh3_y * r3z;
-        d2 += sh3 * (r3z * r3z + C4_DIV_C3_X2 as f32);
+        d2 += sh3 * (r3z * r3z + C4_DIV_C3_X2);
         d3 += sh3_x * r3z;
         d4 += sh3_x * r3x - sh3_y * r3y;
 
@@ -1200,16 +1204,16 @@ impl Basis {
         let sh4_y = sh4 * r4y;
         d0 += sh4_x * r4y;
         d1 += sh4_y * r4z;
-        d2 += sh4 * (r4z * r4z + C4_DIV_C3_X2 as f32);
+        d2 += sh4 * (r4z * r4z + C4_DIV_C3_X2);
         d3 += sh4_x * r4z;
         d4 += sh4_x * r4x - sh4_y * r4y;
 
         // Extra multipliers.
         values[4] = d0;
         values[5] = -d1;
-        values[6] = d2 * SCALE_DST2 as f32;
+        values[6] = d2 * SCALE_DST2;
         values[7] = -d3;
-        values[8] = d4 * SCALE_DST4 as f32;
+        values[8] = d4 * SCALE_DST4;
     }
 
     /// Builds a look-at basis (Godot `Basis::looking_at`).

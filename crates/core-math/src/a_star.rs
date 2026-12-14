@@ -207,10 +207,7 @@ impl AStar3D {
     /// Returns the position of `id`, or `Vector3::ZERO` when missing
     /// (Godot `get_point_position`).
     pub fn get_point_position(&self, id: i64) -> Vector3 {
-        self.points
-            .get(&id)
-            .map(|p| p.pos)
-            .unwrap_or(Vector3::ZERO)
+        self.points.get(&id).map(|p| p.pos).unwrap_or(Vector3::ZERO)
     }
 
     /// Sets the position of `id` (Godot `set_point_position`; missing
@@ -376,17 +373,9 @@ impl AStar3D {
         };
         let new_direction = stored & !remove_direction;
 
-        self.points
-            .get_mut(&id)
-            .unwrap()
-            .neighbors
-            .remove(&with_id);
+        self.points.get_mut(&id).unwrap().neighbors.remove(&with_id);
         if bidirectional {
-            self.points
-                .get_mut(&with_id)
-                .unwrap()
-                .neighbors
-                .remove(&id);
+            self.points.get_mut(&with_id).unwrap().neighbors.remove(&id);
             if stored != SEGMENT_BIDIRECTIONAL {
                 self.points
                     .get_mut(&id)
@@ -600,7 +589,7 @@ impl AStar3D {
             begin.abs_g_score = 0.0;
             begin.abs_f_score = begin_estimate;
         }
-        open_list.push_back(begin_id);
+        open_list.push(begin_id);
 
         while !open_list.is_empty() {
             let p_id = open_list[0]; // The currently processed point.
@@ -648,7 +637,7 @@ impl AStar3D {
                 if e_open_pass != pass {
                     // The point wasn't inside the open list.
                     self.points.get_mut(&e_id).unwrap().open_pass = pass;
-                    open_list.push_back(e_id);
+                    open_list.push(e_id);
                     new_point = true;
                 } else if tentative_g_score >= e_g_score {
                     // The new path is worse than the previous.
