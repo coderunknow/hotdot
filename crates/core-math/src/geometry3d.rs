@@ -8,8 +8,8 @@
 //! `None`, an out-of-range cylinder axis yields `None`). Optional
 //! out-parameters become `Option`s: single-out functions return
 //! `Option<Vector3>`, dual-out functions `Option<(Vector3, Vector3)>`.
-//! Deferred: `wrap_geometry` (voxel flood-fill port), SDF/EDF
-//! generation, and the deprecated pointer-overload variants.
+//! Deferred: SDF/EDF generation and the deprecated pointer-overload
+//! variants.
 
 use std::collections::HashMap;
 
@@ -1049,6 +1049,396 @@ pub fn tetrahedralize_delaunay(points: &[Vector3]) -> Vec<i32> {
     tetrahedrons
 }
 
+// Cell flag bits (Godot `_CellFlags` in `geometry_3d.cpp`): low pair =
+// solid/exterior, middle = flood-walk step, high = backtrack origin.
+// The step/prev encoding is a3-bit walk state packed into one byte;
+// `CELL_STEP_* + CELL_PREV_*` maxes at 252, so the `+4` step bump
+// never overflows `u8`.
+const CELL_SOLID: u8 = 1;
+const CELL_EXTERIOR: u8 = 2;
+const CELL_STEP_MASK: u8 = 0x1C;
+const CELL_STEP_NONE: u8 = 0; // upstream `0 << 2`
+const CELL_STEP_Y_POS: u8 = 1 << 2;
+const CELL_STEP_Y_NEG: u8 = 2 << 2;
+const CELL_STEP_X_POS: u8 = 3 << 2;
+const CELL_STEP_X_NEG: u8 = 4 << 2;
+const CELL_STEP_Z_POS: u8 = 5 << 2;
+const CELL_STEP_Z_NEG: u8 = 6 << 2;
+const CELL_STEP_DONE: u8 = 7 << 2;
+const CELL_PREV_MASK: u8 = 0xE0;
+const CELL_PREV_Y_POS: u8 = 1 << 5;
+const CELL_PREV_Y_NEG: u8 = 2 << 5;
+const CELL_PREV_X_POS: u8 = 3 << 5;
+const CELL_PREV_X_NEG: u8 = 4 << 5;
+const CELL_PREV_Z_POS: u8 = 5 << 5;
+const CELL_PREV_Z_NEG: u8 = 6 << 5;
+const CELL_PREV_FIRST: u8 = 7 << 5;
+
+/// Flat index of cell `(x, y, z)` in a `dims`-shaped grid.
+#[inline]
+fn cell_index(x: i32, y: i32, z: i32, dims: [i32; 3]) -> usize {
+    ((x as usize * dims[1] as usize + y as usize) * dims[2] as usize) + z as usize
+}
+
+/// `SPLIT_DIV` macro from `_plot_face`: halve a region along one axis.
+fn split_div(i: i32, div: i32, v: i32, len: i32) -> (i32, i32) {
+    if div == 1 {
+        (v, 1)
+    } else if i == 0 {
+        (v, len / 2)
+    } else {
+        (v + len / 2, len - len / 2)
+    }
+}
+
+/// Recursively marks every leaf cell the face passes through as
+/// SOLID (Godot `_plot_face`).
+fn plot_face(
+    cells: &mut [u8],
+    x: i32,
+    y: i32,
+    z: i32,
+    len_x: i32,
+    len_y: i32,
+    len_z: i32,
+    voxelsize: Vector3,
+    face: &Face3,
+    dims: [i32; 3],
+) {
+    let mut aabb = AABB {
+        position: Vector3::new(x as f32, y as f32, z as f32),
+        size: Vector3::new(len_x as f32, len_y as f32, len_z as f32),
+    };
+    aabb.position *= voxelsize;
+    aabb.size *= voxelsize;
+    if !face.intersects_aabb(aabb) {
+        return;
+    }
+    if len_x == 1 && len_y == 1 && len_z == 1 {
+        cells[cell_index(x, y, z, dims)] = CELL_SOLID;
+        return;
+    }
+    let div_x = if len_x > 1 { 2 } else { 1 };
+    let div_y = if len_y > 1 { 2 } else { 1 };
+    let div_z = if len_z > 1 { 2 } else { 1 };
+    for i in 0..div_x {
+        let (new_x, new_len_x) = split_div(i, div_x, x, len_x);
+        for j in 0..div_y {
+            let (new_y, new_len_y) = split_div(j, div_y, y, len_y);
+            for k in 0..div_z {
+                let (new_z, new_len_z) = split_div(k, div_z, z, len_z);
+                plot_face(
+                    cells,
+                    new_x,
+                    new_y,
+                    new_z,
+                    new_len_x,
+                    new_len_y,
+                    new_len_z,
+                    voxelsize,
+                    face,
+                    dims,
+                );
+            }
+        }
+    }
+}
+
+/// Flood walk from a border cell marking every reachable non-solid
+/// cell EXTERIOR with backtracking breadcrumbs (Godot `_mark_outside`;
+/// the `ERR_FAIL` bounds guards become silent returns).
+fn mark_outside(cells: &mut [u8], dims: [i32; 3], start: [i32; 3]) {
+    let idx = cell_index(start[0], start[1], start[2], dims);
+    if cells[idx] & 3 != 0 {
+        return; // Nothing to do, already used and/or visited.
+    }
+    cells[idx] = CELL_PREV_FIRST;
+    let mut p = start;
+    loop {
+        let ic = cell_index(p[0], p[1], p[2], dims);
+        let mut c = cells[ic];
+        if c & CELL_STEP_MASK == CELL_STEP_NONE {
+            // Haven't been in here, mark as outside.
+            c |= CELL_EXTERIOR;
+        }
+        if c & CELL_STEP_MASK != CELL_STEP_DONE {
+            // If not done, increase step.
+            c += 1 << 2;
+        }
+        cells[ic] = c;
+        if c & CELL_STEP_MASK == CELL_STEP_DONE {
+            // Go back.
+            match c & CELL_PREV_MASK {
+                CELL_PREV_FIRST => return,
+                CELL_PREV_Y_POS => {
+                    p[1] += 1;
+                    if p[1] >= dims[1] {
+                        return;
+                    }
+                }
+                CELL_PREV_Y_NEG => {
+                    p[1] -= 1;
+                    if p[1] < 0 {
+                        return;
+                    }
+                }
+                CELL_PREV_X_POS => {
+                    p[0] += 1;
+                    if p[0] >= dims[0] {
+                        return;
+                    }
+                }
+                CELL_PREV_X_NEG => {
+                    p[0] -= 1;
+                    if p[0] < 0 {
+                        return;
+                    }
+                }
+                CELL_PREV_Z_POS => {
+                    p[2] += 1;
+                    if p[2] >= dims[2] {
+                        return;
+                    }
+                }
+                CELL_PREV_Z_NEG => {
+                    p[2] -= 1;
+                    if p[2] < 0 {
+                        return;
+                    }
+                }
+                _ => return, // ERR_FAIL(): corrupt breadcrumb
+            }
+            continue;
+        }
+        let mut next = p;
+        let mut prev;
+        match c & CELL_STEP_MASK {
+            CELL_STEP_Y_POS => {
+                next[1] += 1;
+                prev = CELL_PREV_Y_NEG;
+            }
+            CELL_STEP_Y_NEG => {
+                next[1] -= 1;
+                prev = CELL_PREV_Y_POS;
+            }
+            CELL_STEP_X_POS => {
+                next[0] += 1;
+                prev = CELL_PREV_X_NEG;
+            }
+            CELL_STEP_X_NEG => {
+                next[0] -= 1;
+                prev = CELL_PREV_X_POS;
+            }
+            CELL_STEP_Z_POS => {
+                next[2] += 1;
+                prev = CELL_PREV_Z_NEG;
+            }
+            CELL_STEP_Z_NEG => {
+                next[2] -= 1;
+                prev = CELL_PREV_Z_POS;
+            }
+            _ => return, // ERR_FAIL(): corrupt step
+        }
+        if next[0] < 0
+            || next[0] >= dims[0]
+            || next[1] < 0
+            || next[1] >= dims[1]
+            || next[2] < 0
+            || next[2] >= dims[2]
+        {
+            continue;
+        }
+        if cells[cell_index(next[0], next[1], next[2], dims)] & 3 != 0 {
+            continue;
+        }
+        p = next;
+        cells[cell_index(p[0], p[1], p[2], dims)] |= prev;
+    }
+}
+
+/// `vert` macro from `_build_faces`: cube corner from a 3-bit index.
+fn vert(m_idx: u8) -> Vector3 {
+    Vector3::new(
+        ((m_idx & 4) >> 2) as f32,
+        ((m_idx & 2) >> 1) as f32,
+        (m_idx & 1) as f32,
+    )
+}
+
+/// Emits the boundary quads (two triangles each) of an interior cell
+/// whose neighbor is exterior or out of bounds (Godot `_build_faces`;
+/// `ERR_FAIL_INDEX` becomes a silent return).
+fn build_faces(cells: &[u8], x: i32, y: i32, z: i32, dims: [i32; 3], faces: &mut Vec<Face3>) {
+    if x < 0 || x >= dims[0] || y < 0 || y >= dims[1] || z < 0 || z >= dims[2] {
+        return;
+    }
+    if cells[cell_index(x, y, z, dims)] & CELL_EXTERIOR != 0 {
+        return;
+    }
+    const INDICES: [[u8; 4]; 6] = [
+        [7, 6, 4, 5],
+        [7, 3, 2, 6],
+        [7, 5, 1, 3],
+        [0, 2, 3, 1],
+        [0, 1, 5, 4],
+        [0, 4, 6, 2],
+    ];
+    for (i, quad) in INDICES.iter().enumerate() {
+        let i = i as i32;
+        let disp_x = x + if i % 3 == 0 {
+            if i < 3 {
+                1
+            } else {
+                -1
+            }
+        } else {
+            0
+        };
+        let disp_y = y + if (i - 1) % 3 == 0 {
+            if i < 3 {
+                1
+            } else {
+                -1
+            }
+        } else {
+            0
+        };
+        let disp_z = z + if (i - 2) % 3 == 0 {
+            if i < 3 {
+                1
+            } else {
+                -1
+            }
+        } else {
+            0
+        };
+        let mut plot = false;
+        if disp_x < 0 || disp_x >= dims[0] {
+            plot = true;
+        }
+        if disp_y < 0 || disp_y >= dims[1] {
+            plot = true;
+        }
+        if disp_z < 0 || disp_z >= dims[2] {
+            plot = true;
+        }
+        if !plot && cells[cell_index(disp_x, disp_y, disp_z, dims)] & CELL_EXTERIOR != 0 {
+            plot = true;
+        }
+        if !plot {
+            continue;
+        }
+        let mut face_points = [Vector3::ZERO; 4];
+        for (j, &idx) in quad.iter().enumerate() {
+            face_points[j] = vert(idx) + Vector3::new(x as f32, y as f32, z as f32);
+        }
+        faces.push(Face3::new(face_points[0], face_points[1], face_points[2]));
+        faces.push(Face3::new(face_points[2], face_points[3], face_points[0]));
+    }
+}
+
+/// Creates a "wrap" that encloses the given geometry (Godot
+/// `Geometry3D::wrap_geometry`): voxelizes the input faces onto an
+/// adaptive grid, flood-fills the exterior, and returns the interior
+/// boundary faces in global coordinates together with the voxel-size
+/// length (upstream `r_error` out-param; infallible, so no `Option`).
+pub fn wrap_geometry(p_array: &[Face3]) -> (Vec<Face3>, f32) {
+    const MIN_SIZE: f32 = 1.0;
+    const MAX_LENGTH: i32 = 20;
+    let mut global_aabb = AABB::default();
+    for (i, face) in p_array.iter().enumerate() {
+        if i == 0 {
+            global_aabb = face.get_aabb();
+        } else {
+            global_aabb.merge_with(face.get_aabb());
+        }
+    }
+    global_aabb.grow_by(0.01); // Avoid numerical error.
+
+    // Determine amount of cells in grid axis.
+    let div_x = if global_aabb.size.x / MIN_SIZE < MAX_LENGTH as f32 {
+        (global_aabb.size.x / MIN_SIZE) as i32 + 1
+    } else {
+        MAX_LENGTH
+    };
+    let div_y = if global_aabb.size.y / MIN_SIZE < MAX_LENGTH as f32 {
+        (global_aabb.size.y / MIN_SIZE) as i32 + 1
+    } else {
+        MAX_LENGTH
+    };
+    let div_z = if global_aabb.size.z / MIN_SIZE < MAX_LENGTH as f32 {
+        (global_aabb.size.z / MIN_SIZE) as i32 + 1
+    } else {
+        MAX_LENGTH
+    };
+    let mut voxelsize = global_aabb.size;
+    voxelsize.x /= div_x as f32;
+    voxelsize.y /= div_y as f32;
+    voxelsize.z /= div_z as f32;
+    let dims = [div_x, div_y, div_z];
+    let mut cells = vec![0u8; (div_x as usize) * (div_y as usize) * (div_z as usize)];
+
+    // Plot faces into cells.
+    for face in p_array.iter() {
+        let mut f = *face;
+        for vertex in f.vertex.iter_mut() {
+            *vertex -= global_aabb.position;
+        }
+        plot_face(
+            &mut cells,
+            0,
+            0,
+            0,
+            div_x,
+            div_y,
+            div_z,
+            voxelsize,
+            &f,
+            dims,
+        );
+    }
+
+    // Determine which cells connect to the outside by traversing the
+    // border and flood-filling.
+    for i in 0..div_x {
+        for j in 0..div_y {
+            mark_outside(&mut cells, dims, [i, j, 0]);
+            mark_outside(&mut cells, dims, [i, j, div_z - 1]);
+        }
+    }
+    for i in 0..div_z {
+        for j in 0..div_y {
+            mark_outside(&mut cells, dims, [0, j, i]);
+            mark_outside(&mut cells, dims, [div_x - 1, j, i]);
+        }
+    }
+    for i in 0..div_x {
+        for j in 0..div_z {
+            mark_outside(&mut cells, dims, [i, 0, j]);
+            mark_outside(&mut cells, dims, [i, div_y - 1, j]);
+        }
+    }
+
+    // Build faces for the inside-outside cell divisors.
+    let mut wrapped_faces: Vec<Face3> = Vec::new();
+    for i in 0..div_x {
+        for j in 0..div_y {
+            for k in 0..div_z {
+                build_faces(&cells, i, j, k, dims, &mut wrapped_faces);
+            }
+        }
+    }
+
+    // Transform face vertices to global coords.
+    for face in wrapped_faces.iter_mut() {
+        for vertex in face.vertex.iter_mut() {
+            *vertex = *vertex * voxelsize + global_aabb.position;
+        }
+    }
+    let error = voxelsize.length();
+    (wrapped_faces, error)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1401,5 +1791,56 @@ mod tests {
                 "index {idx} out of range"
             );
         }
+    }
+
+    /// Unit-cube surface as 12 triangles (quad → two tris per face).
+    fn cube_surface() -> Vec<Face3> {
+        let s = [
+            Vector3::new(0.0, 0.0, 0.0),
+            Vector3::new(1.0, 0.0, 0.0),
+            Vector3::new(1.0, 1.0, 0.0),
+            Vector3::new(0.0, 1.0, 0.0),
+            Vector3::new(0.0, 0.0, 1.0),
+            Vector3::new(1.0, 0.0, 1.0),
+            Vector3::new(1.0, 1.0, 1.0),
+            Vector3::new(0.0, 1.0, 1.0),
+        ];
+        let quads = [
+            [0usize, 3, 2, 1],
+            [4, 5, 6, 7],
+            [0, 1, 5, 4],
+            [3, 7, 6, 2],
+            [0, 4, 7, 3],
+            [1, 2, 6, 5],
+        ];
+        let mut faces = Vec::new();
+        for q in quads.iter() {
+            faces.push(Face3::new(s[q[0]], s[q[1]], s[q[2]]));
+            faces.push(Face3::new(s[q[2]], s[q[3]], s[q[0]]));
+        }
+        faces
+    }
+
+    #[test]
+    fn wrap_geometry_cube() {
+        let (wrapped, error) = wrap_geometry(&cube_surface());
+        assert!(!wrapped.is_empty(), "wrap must produce faces");
+        assert!(error > 0.0, "voxel diagonal is the r_error value");
+        // The wrapped surface stays within the grown input AABB
+        // (±0.02 = the 0.01 grow plus one voxel of slack).
+        for face in wrapped.iter() {
+            for v in face.vertex.iter() {
+                assert!((-0.02..=1.02).contains(&v.x), "x {}", v.x);
+                assert!((-0.02..=1.02).contains(&v.y), "y {}", v.y);
+                assert!((-0.02..=1.02).contains(&v.z), "z {}", v.z);
+            }
+        }
+    }
+
+    #[test]
+    fn wrap_geometry_empty() {
+        // Empty input: single-cell grid, everything exterior → no faces.
+        let (wrapped, _) = wrap_geometry(&[]);
+        assert!(wrapped.is_empty());
     }
 }
