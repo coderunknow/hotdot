@@ -642,7 +642,7 @@ impl<const MAX_ITEMS: usize> TLeaf<MAX_ITEMS> {
 
 /// Tree node: interior (children) or leaf (negative leaf id) (upstream
 /// `TNode`).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Copy)]
 pub struct TNode<const MAX_CHILDREN: usize> {
     /// Node bounds.
     pub aabb: BvhAbb,
@@ -762,12 +762,8 @@ pub struct BvhTree<
     pub user_cull_check: Option<Box<dyn Fn(&T, &T) -> bool>>,
 }
 
-impl<
-    T: Copy + Default,
-    const NUM_TREES: usize,
-    const MAX_ITEMS: usize,
-    const USE_PAIRS: bool,
-> Default for BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
+impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
+    Default for BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     fn default() -> Self {
         Self::new()
@@ -2330,11 +2326,11 @@ pub struct BvhManager<
 }
 
 impl<
-    T: Copy + Default + PartialEq,
-    const NUM_TREES: usize,
-    const MAX_ITEMS: usize,
-    const PAIRS: bool,
-> BvhManager<T, NUM_TREES, MAX_ITEMS, PAIRS>
+        T: Copy + Default + PartialEq,
+        const NUM_TREES: usize,
+        const MAX_ITEMS: usize,
+        const PAIRS: bool,
+    > BvhManager<T, NUM_TREES, MAX_ITEMS, PAIRS>
 {
     /// Creates an empty manager (upstream default template instantiation).
     pub fn new() -> Self {
@@ -2404,9 +2400,14 @@ impl<
         aabb: AABB,
         subindex: i32,
     ) -> BvhHandle {
-        let h = self
-            .tree
-            .item_add(userdata, active, aabb, subindex, tree_id, tree_collision_mask);
+        let h = self.tree.item_add(
+            userdata,
+            active,
+            aabb,
+            subindex,
+            tree_id,
+            tree_collision_mask,
+        );
         if PAIRS && active {
             self.add_changed_item(h, aabb, false);
             self.check_for_collisions(true);
@@ -2507,7 +2508,9 @@ impl<
         force_collision_check: bool,
     ) {
         debug_assert!(!handle.is_invalid());
-        let state_changed = self.tree.item_set_tree(handle, tree_id, tree_collision_mask);
+        let state_changed = self
+            .tree
+            .item_set_tree(handle, tree_id, tree_collision_mask);
         if PAIRS && (force_collision_check || state_changed) && self.tree.item_get_active(handle) {
             let aabb = self.tree.item_get_abb(handle).to_aabb();
             self.add_changed_item(handle, aabb, false);
@@ -2708,7 +2711,15 @@ impl<
         let ud_from = self.tree.pairs_mut(from.id()).remove_pair_to(to);
         self.tree.pairs_mut(to.id()).remove_pair_to(from);
         if let Some(cb) = &mut self.unpair_callback {
-            cb(from, exa.userdata, exa.subindex, to, exb.userdata, exb.subindex, ud_from);
+            cb(
+                from,
+                exa.userdata,
+                exa.subindex,
+                to,
+                exb.userdata,
+                exb.subindex,
+                ud_from,
+            );
         }
     }
 
@@ -2742,7 +2753,14 @@ impl<
 
         let mut token: PairToken = 0;
         if let Some(cb) = &mut self.pair_callback {
-            token = cb(ha, exa.userdata, exa.subindex, hb, exb.userdata, exb.subindex);
+            token = cb(
+                ha,
+                exa.userdata,
+                exa.subindex,
+                hb,
+                exb.userdata,
+                exb.subindex,
+            );
         }
         self.tree.pairs_mut(ha.id()).add_pair_to(hb, token);
         self.tree.pairs_mut(hb.id()).add_pair_to(ha, token);
@@ -2879,11 +2897,11 @@ fn is_zero_userdata<T: Copy + Default + PartialEq>(v: T) -> bool {
 }
 
 impl<
-    T: Copy + Default + PartialEq,
-    const NUM_TREES: usize,
-    const MAX_ITEMS: usize,
-    const PAIRS: bool,
-> Default for BvhManager<T, NUM_TREES, MAX_ITEMS, PAIRS>
+        T: Copy + Default + PartialEq,
+        const NUM_TREES: usize,
+        const MAX_ITEMS: usize,
+        const PAIRS: bool,
+    > Default for BvhManager<T, NUM_TREES, MAX_ITEMS, PAIRS>
 {
     fn default() -> Self {
         Self::new()
@@ -2940,14 +2958,20 @@ mod tests {
         let mut m = new_manager();
         let h = m.create(1, false, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 1.0), 0);
         assert!(!m.get_active(h));
-        assert!(m.cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1).is_empty());
+        assert!(
+            m.cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1)
+                .is_empty()
+        );
         assert!(m.activate(h, aabb_at(5.0, 5.0, 5.0, 1.0), false));
         assert!(m.get_active(h));
         let hits = m.cull_aabb(aabb_at(4.0, 4.0, 4.0, 3.0), 8, None, 1);
         assert_eq!(hits, vec![1]);
         assert!(m.deactivate(h));
         assert!(!m.get_active(h));
-        assert!(m.cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1).is_empty());
+        assert!(
+            m.cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1)
+                .is_empty()
+        );
         // Second deactivate is a no-op.
         assert!(!m.deactivate(h));
     }
@@ -2976,7 +3000,10 @@ mod tests {
         m.create(2, true, 0, MASK_ALL, aabb_at(10.0, 0.0, 0.0, 2.0), 0);
         let hits = m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1);
         assert_eq!(hits, vec![1]);
-        assert!(m.cull_point(Vector3::new(50.0, 0.0, 0.0), 8, None, 1).is_empty());
+        assert!(
+            m.cull_point(Vector3::new(50.0, 0.0, 0.0), 8, None, 1)
+                .is_empty()
+        );
         // Segment passing through both boxes.
         let from = Vector3::new(-5.0, 1.0, 1.0);
         let to = Vector3::new(15.0, 1.0, 1.0);
@@ -3010,7 +3037,10 @@ mod tests {
         let h = m.create(1, true, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 2.0), 0);
         assert_eq!(m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1), vec![1]);
         m.move_item(h, aabb_at(100.0, 100.0, 100.0, 2.0));
-        assert!(m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1).is_empty());
+        assert!(
+            m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1)
+                .is_empty()
+        );
         assert_eq!(m.cull_point(Vector3::new(101.0, 101.0, 101.0), 8, None, 1), vec![1]);
         // Move back onto the original spot.
         m.move_item(h, aabb_at(0.0, 0.0, 0.0, 2.0));
@@ -3023,7 +3053,10 @@ mod tests {
         let h = m.create(1, true, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 2.0), 0);
         m.create(2, true, 0, MASK_ALL, aabb_at(5.0, 0.0, 0.0, 2.0), 0);
         m.erase(h);
-        assert!(m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 1).is_empty());
+        assert!(
+            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 1)
+                .is_empty()
+        );
         let hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 20.0), 8, None, 1);
         assert_eq!(hits, vec![2]);
     }
@@ -3036,10 +3069,16 @@ mod tests {
         let hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b01);
         assert_eq!(hits, vec![1]);
         // Query mask bit1 only → tree 1 empty.
-        assert!(m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10).is_empty());
+        assert!(
+            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10)
+                .is_empty()
+        );
         // Move to tree 1.
         m.set_tree(h, 1, MASK_ALL, true);
-        assert!(m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b01).is_empty());
+        assert!(
+            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b01)
+                .is_empty()
+        );
         assert_eq!(m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10), vec![1]);
         assert_eq!(m.get_tree_id(h), 1);
     }
