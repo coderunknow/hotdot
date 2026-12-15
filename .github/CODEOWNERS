@@ -528,3 +528,5 @@
 
 /docs/rust-port/                                @coderunknow
 /crates/                                        @coderunknow
+# Rust crate tests are covered by the engine-wide tests ownership rule.
+/crates/**/tests/                               @coderunknow @godotengine/tests
