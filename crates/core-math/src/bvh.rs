@@ -583,6 +583,14 @@ impl<const MAX_ITEMS: usize> Default for TLeaf<MAX_ITEMS> {
 impl<const MAX_ITEMS: usize> TLeaf<MAX_ITEMS> {
     /// AABB of a slot (upstream `get_aabb`).
     pub fn get_aabb(&self, id: u32) -> BvhAbb {
+        // TEMP diagnostic: distinct panic lines encode the bad id class
+        // (CI annotations only carry the panic location).
+        if id == BVH_INACTIVE {
+            panic!("item_id is BVH_INACTIVE");
+        }
+        if id == BVH_INVALID {
+            panic!("item_id is BVH_INVALID");
+        }
         self.aabbs[id as usize]
     }
 
