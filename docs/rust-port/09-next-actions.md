@@ -404,3 +404,46 @@ the by-value form) and String-formatting APIs.
 - Next: Phase 1.4 List (`list.h` + `test_list.cpp` golden) →
   HashMap (`hash_map.h` + `test_hash_map.cpp`) → ResourceUID
   text encoding → matrix row 5 update → Phase 2.
+
+## Round R12 snapshot (2026-12-15, ~14:15-15:45 UTC — CodeRabbit batch, CI incident)
+
+- **All 14 CodeRabbit majors from PR #6 review resolved** (replies
+  posted on every thread), in 4 commits:
+  - `72632e0` bvh child-id `u32` (regression inserts 33k items with
+    MAX_ITEMS=1 → ids past 65535), tree_id read for non-pairing
+    managers, pair-discovery full-tree cull + bidirectional
+    `are_item_trees_compatible` gate, move-in-place pairing +
+    conservative neighbor probe; fastnoise `a9` mask (pinned-header
+    golden: masked 0.086518243 vs buggy 0.0836393461, g++-verified,
+    test fails when reverted); sdf8 i64-widening.
+  - `99cfb5b` stereo near = positive camera-frame distance
+    (`z_near.max(0.01)` — fixes an upstream-Godot bug, documented);
+    apex-relative frustum bounds (second upstream bug; review's
+    origin.x=-100 → NDC -2.17 scenario is the regression).
+  - `3d0c959` StringName entry reclamation on last-drop (ptr-checked),
+    empty-delimiter `split_*_mk` filter, `to_int_slice` u64 magnitude
+    bound (exact MIN/MAX edges), wildcard match two-row DP (kills the
+    combinatorial recursion).
+  - `197c0e3` delaunay dedup last-occurrence index map (O(n²) → O(n),
+    `==` semantics preserved incl. -0.0/NaN); convex-mesh corner snap
+    to exact 3-plane intersection (rotated box: **24 → 8 vertices**,
+    12 edges, two faces per edge — weld threshold untouched).
+- **CI incident + fix (`c62286d`)**: the local-only criterion strip
+  (Cargo.toml) leaked into `72632e0` — it removed the criterion
+  dev-deps and both `[[bench]]` targets, silently gutting the benches
+  job (nothing to `cargo bench --no-run`, so benchcmp vs the frozen
+  `7ca3711` baseline compared nothing) and leaving a trailing blank
+  line that failed the `file-format` prek hook on every push.
+  Restored byte-identical to `7ca3711`.
+- **New local CI oracle**: `PYTHONPATH=/tmp/prekpkg python3 -m
+  prek run --from-ref <ref>` reproduces the runner's static checks
+  exactly (same hooks, pyproject codespell config, changed-file
+  lists) — used it to root-cause the failure when job logs were
+  unreachable.
+- Tests: workspace **378 green** (core-math 280, core-string 72,
+  core-templates 26); core-string/templates clippy `-D warnings` 0;
+  core-math keeps only the 13 pre-existing local-only lints (CI is
+  the clippy oracle per R6 convention).
+- Next: Phase 1.4 **List** (`list.h` + `test_list.cpp` golden) →
+  **HashMap** (`hash_map.h` + `test_hash_map.cpp`) → CI/CD upgrade
+  pass → ResourceUID text encoding → Phase 2.
