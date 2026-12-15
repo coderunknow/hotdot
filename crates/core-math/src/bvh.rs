@@ -17,8 +17,6 @@
 //!   conventions → silent early returns (porting convention).
 
 use crate::aabb::AABB;
-use crate::geometry3d::{self, MeshData};
-use crate::math::CMP_EPSILON;
 use crate::plane::Plane;
 use crate::vector3::Vector3;
 
@@ -86,7 +84,6 @@ impl<T: Default> PooledList<T> {
     fn get_mut(&mut self, id: u32) -> &mut T {
         &mut self.list[id as usize]
     }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -408,9 +405,7 @@ pub struct BvhHandle {
 impl BvhHandle {
     /// Invalid handle (upstream `set_invalid`).
     pub fn invalid() -> Self {
-        Self {
-            data: BVH_INVALID,
-        }
+        Self { data: BVH_INVALID }
     }
 
     /// Builds from a raw id (upstream `set`).
@@ -537,11 +532,7 @@ impl ItemPairs {
 
     /// Removes a link, returning its token (upstream `remove_pair_to`).
     pub fn remove_pair_to(&mut self, handle: BvhHandle) -> usize {
-        if let Some(n) = self
-            .extended_pairs
-            .iter()
-            .position(|l| l.handle == handle)
-        {
+        if let Some(n) = self.extended_pairs.iter().position(|l| l.handle == handle) {
             let ud = self.extended_pairs[n].userdata;
             self.extended_pairs.swap_remove(n);
             return ud;
@@ -747,7 +738,12 @@ impl<const MAX_CHILDREN: usize> TNode<MAX_CHILDREN> {
 /// `NUM_TREES` independent root trees share the item pools; `USE_PAIRS`
 /// enables the collision-pairing subsystem (changed-item tracking +
 /// pair/unpair callbacks).
-pub struct BvhTree<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool> {
+pub struct BvhTree<
+    T: Copy + Default,
+    const NUM_TREES: usize,
+    const MAX_ITEMS: usize,
+    const USE_PAIRS: bool,
+> {
     refs: PooledList<ItemRef>,
     extra: PooledList<ItemExtra<T>>,
     pairs: PooledList<ItemPairs>,
@@ -766,15 +762,19 @@ pub struct BvhTree<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, cons
     pub user_cull_check: Option<Box<dyn Fn(&T, &T) -> bool>>,
 }
 
-impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool> Default
-    for BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
+impl<
+    T: Copy + Default,
+    const NUM_TREES: usize,
+    const MAX_ITEMS: usize,
+    const USE_PAIRS: bool,
+> Default for BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     fn default() -> Self {
         Self::new()
     }
 }
 
-impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
+impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
     BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     /// Creates an empty tree with upstream defaults (pairing expansion
@@ -1040,7 +1040,9 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
         let child_leaf_id = self.leaves.request();
         self.leaves.get_mut(child_leaf_id).clear();
         debug_assert_ne!(child_leaf_id, 0);
-        self.nodes.get_mut(node_id).set_leaf_id(child_leaf_id as i32);
+        self.nodes
+            .get_mut(node_id)
+            .set_leaf_id(child_leaf_id as i32);
     }
 
     /// Removes an item from its leaf, refitting lazily (upstream
@@ -1072,7 +1074,11 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
             let leaf = self.leaves.get_mut(leaf_id);
             leaf.remove_item_unordered(item_id);
             let had = leaf.num_items > 0;
-            let swapped = if had { leaf.get_item_ref_id(item_id) } else { BVH_INVALID };
+            let swapped = if had {
+                leaf.get_item_ref_id(item_id)
+            } else {
+                BVH_INVALID
+            };
             (had, swapped)
         };
         if had_items {
@@ -1219,7 +1225,7 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
 
 // --- logic (bvh_logic.inc) -------------------------------------------------
 
-impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
+impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
     BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     /// Removes and reinserts one active item for incremental optimization
@@ -1306,8 +1312,7 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
                 let a_now = self.nodes.get(i_a as u32).aabb;
                 let c_merged = Self::logic_abb_merge(a_now, f_aabb);
                 self.nodes.get_mut(i_c as u32).aabb = c_merged;
-                self.nodes.get_mut(i_a as u32).height =
-                    1 + b_height.max(g_height);
+                self.nodes.get_mut(i_a as u32).height = 1 + b_height.max(g_height);
                 let a_h = self.nodes.get(i_a as u32).height;
                 self.nodes.get_mut(i_c as u32).height = 1 + a_h.max(f_height);
             } else {
@@ -1321,8 +1326,7 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
                 let a_now = self.nodes.get(i_a as u32).aabb;
                 let c_merged = Self::logic_abb_merge(a_now, g_aabb);
                 self.nodes.get_mut(i_c as u32).aabb = c_merged;
-                self.nodes.get_mut(i_a as u32).height =
-                    1 + b_height.max(f_height);
+                self.nodes.get_mut(i_a as u32).height = 1 + b_height.max(f_height);
                 let a_h = self.nodes.get(i_a as u32).height;
                 self.nodes.get_mut(i_c as u32).height = 1 + a_h.max(g_height);
             }
@@ -1419,7 +1423,7 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
 
 // --- split (bvh_split.inc) -------------------------------------------------
 
-impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
+impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
     BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     /// Rewrites ref→(node, slot) links for every item of a leaf (upstream
@@ -1716,7 +1720,7 @@ impl<'a, T: Copy> CullParams<'a, T> {
     }
 }
 
-impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
+impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
     BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     /// Moves `_cull_hits` into the result arrays, capped by `result_max`
@@ -2042,7 +2046,7 @@ impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: b
 
 // --- public item API (bvh_public.inc) --------------------------------------
 
-impl<T: Copy, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
+impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
     BvhTree<T, NUM_TREES, MAX_ITEMS, USE_PAIRS>
 {
     /// Adds an item; returns its handle (upstream `item_add`).
@@ -2295,13 +2299,10 @@ pub type PairToken = usize;
 
 /// Pair callback: invoked when two items start overlapping; returns the
 /// token stored with the pair (upstream `PairCallback`).
-pub type PairCallback<T> = Box<
-    dyn FnMut(BvhHandle, T, i32, BvhHandle, T, i32) -> PairToken,
->;
+pub type PairCallback<T> = Box<dyn FnMut(BvhHandle, T, i32, BvhHandle, T, i32) -> PairToken>;
 
 /// Unpair callback (upstream `UnpairCallback`).
-pub type UnpairCallback<T> =
-    Box<dyn FnMut(BvhHandle, T, i32, BvhHandle, T, i32, PairToken)>;
+pub type UnpairCallback<T> = Box<dyn FnMut(BvhHandle, T, i32, BvhHandle, T, i32, PairToken)>;
 
 /// Re-check callback; may replace the stored pair token (upstream
 /// `CheckPairCallback`).
@@ -2507,8 +2508,7 @@ impl<
     ) {
         debug_assert!(!handle.is_invalid());
         let state_changed = self.tree.item_set_tree(handle, tree_id, tree_collision_mask);
-        if PAIRS && (force_collision_check || state_changed) && self.tree.item_get_active(handle)
-        {
+        if PAIRS && (force_collision_check || state_changed) && self.tree.item_get_active(handle) {
             let aabb = self.tree.item_get_abb(handle).to_aabb();
             self.add_changed_item(handle, aabb, false);
             self.check_for_collisions(true);
