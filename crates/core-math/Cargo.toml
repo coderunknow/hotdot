@@ -1,5 +1,4 @@
 [package]
-autobenches = false
 name = "core-math"
 description = "Godot-compatible math primitives (port of core/math) for the Rust engine"
 version.workspace = true
@@ -10,3 +9,13 @@ publish = false
 
 [dependencies]
 
+[dev-dependencies]
+criterion = "0.7"
+
+[[bench]]
+name = "vector2"
+harness = false
+
+[[bench]]
+name = "vector3"
+harness = false
