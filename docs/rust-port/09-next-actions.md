@@ -315,6 +315,30 @@ the by-value form) and String-formatting APIs.
   (no crate on network), MathFunc String APIs (standing String-defer
   convention).
 
+## Round R10 snapshot (2026-12-15, ~06:48-08:40 UTC — BVH green)
+
+- **BVH delivered and CI-green** (`3e930e6` root fix, `8374880` final;
+  run `49517216628` fmt/clippy/tests×3/bench-gate all ✅, GHA
+  `49517216176` success): ~3200-line `bvh.rs` — BvhAbb/BvhTree/
+  BvhManager (NUM_TREES/MAX_ITEMS/PAIRS const-generics), cull (aabb/
+  point/segment/convex), pairing callbacks, splits, refit/balance,
+  integrity checks + **17 tests**. Test count 252 → **269**.
+- Root causes fixed en route (annotation-line diagnostics technique:
+  TEMP panic! at distinct lines encodes info CI annotations carry):
+  (1) 35 port fixes pre-push; (2) `node_add_item` dropped upstream
+  `ref.item_id = leaf.request_item()` — stale/sentinel slot ids made
+  removes cull the wrong entry (6-test failure); (3) `many_moves` test
+  bugs: cull box too small for x-span0..89, spot-check expected raw
+  position but `item_move` stores pairing-expanded bounds
+  (BVH_EXPAND_LEAF_AABBS — position minus 0.1 with 0 pairs).
+- fmt/clippy rounds: dead `node_add_child`, needless-bool/range-loop,
+  type-complexity alias, ptr-arg slices, while-let pairs loop,
+  `BvhHandle::INVALID` → `invalid()`, dummy reserve slot0 assert.
+- clipper2: crates.io still unreachable (re-verified this round) —
+  remains blocked with evidence; MathFunc String APIs stay deferred
+  per standing String-defer convention.
+- Next: Phase 1.3 strings → 1.4 containers → Phase 2 … → 11.
+
 ## Round R8 snapshot (2026-12-14, ~20:30 UTC)
 
 - **R8 — FastNoiseLite F5 (3.41/3.64)**: `crates/core-math/src/
