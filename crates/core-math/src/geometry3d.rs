@@ -930,6 +930,102 @@ impl MeshData {
     }
 }
 
+/// Re-solves a hull corner as the intersection of its three closest
+/// supporting planes (CodeRabbit 4930326658). Returns `None` when the
+/// vertex does not sit convincingly on three planes or the system is
+/// singular; the caller then keeps the raw point.
+fn snap_corner(vertex: Vector3, planes: &[Plane]) -> Option<Vector3> {
+    // Three planes with the smallest |distance|.
+    let mut best: [usize; 3] = [0; 3];
+    let mut bestd = [f32::INFINITY; 3];
+    for (j, plane) in planes.iter().enumerate() {
+        let d = plane.distance_to(vertex).abs();
+        if d < bestd[2] {
+            if d < bestd[1] {
+                best[2] = best[1];
+                bestd[2] = bestd[1];
+                if d < bestd[0] {
+                    best[1] = best[0];
+                    bestd[1] = bestd[0];
+                    best[0] = j;
+                    bestd[0] = d;
+                } else {
+                    best[1] = j;
+                    bestd[1] = d;
+                }
+            } else {
+                best[2] = j;
+                bestd[2] = d;
+            }
+        }
+    }
+    // A genuine corner lies on all three of its supporting planes.
+    // Copies err by <= ~1.2e-4 at the 1024 clip scale; distinct planes
+    // of a thin hull stay >= ~5e-4 away — 2.5e-4 separates the bands
+    // (raising the *weld* threshold alone merges thin-hull corners,
+    // CR #4915157409).
+    if bestd[2] > 2.5e-4 {
+        return None;
+    }
+    // Canonical plane order: both copies of a corner must feed the
+    // solver bit-identical input regardless of distance ranking.
+    best.sort_unstable();
+    let mut m = [
+        [
+            planes[best[0]].normal.x,
+            planes[best[0]].normal.y,
+            planes[best[0]].normal.z,
+            planes[best[0]].d,
+        ],
+        [
+            planes[best[1]].normal.x,
+            planes[best[1]].normal.y,
+            planes[best[1]].normal.z,
+            planes[best[1]].d,
+        ],
+        [
+            planes[best[2]].normal.x,
+            planes[best[2]].normal.y,
+            planes[best[2]].normal.z,
+            planes[best[2]].d,
+        ],
+    ];
+    for col in 0..3 {
+        let mut piv = col;
+        for r in col + 1..3 {
+            if m[r][col].abs() > m[piv][col].abs() {
+                piv = r;
+            }
+        }
+        if m[piv][col].abs() < 1e-6 {
+            return None;
+        }
+        m.swap(col, piv);
+        let pivot_row = m[col];
+        for (r, row) in m.iter_mut().enumerate() {
+            if r == col {
+                continue;
+            }
+            let f = row[col] / pivot_row[col];
+            for (k, &pv) in pivot_row.iter().enumerate().skip(col) {
+                row[k] -= f * pv;
+            }
+        }
+    }
+    let x = m[0][3] / m[0][0];
+    let y = m[1][3] / m[1][1];
+    let z = m[2][3] / m[2][2];
+    if !x.is_finite() || !y.is_finite() || !z.is_finite() {
+        return None;
+    }
+    let solved = Vector3::new(x, y, z);
+    // Never jump somewhere unrelated to the computed point.
+    if solved.distance_to(vertex) > 1e-3 {
+        return None;
+    }
+    Some(solved)
+}
+
 /// Builds a convex mesh from half-space intersections (Godot
 /// `Geometry3D::build_convex_mesh`): each plane is clipped against all
 /// others into a clockwise face. Audit fix over upstream: face edges
@@ -1010,7 +1106,15 @@ pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
             plane: p,
             indices: Vec::new(),
         };
-        for &vertex in &vertices {
+        for &raw_vertex in &vertices {
+            // Path-dependent copies of one corner differ by up to
+            // ~1.2e-4 (1024-scale arithmetic) — more than the 1e-5 weld
+            // could bridge — while distinct thin-hull corners sit only
+            // ~5e-4 apart. Snap each vertex onto the exact intersection
+            // of its supporting triple first, so copies become
+            // bit-identical and the tight weld can stay tight
+            // (CodeRabbit 4930326658).
+            let vertex = snap_corner(raw_vertex, planes).unwrap_or(raw_vertex);
             let mut idx = -1;
             for (k, &stored) in mesh.vertices.iter().enumerate() {
                 // Tight weld: 1e-3 merged corners 5e-4 apart on thin
@@ -1827,6 +1931,46 @@ mod tests {
             assert!((p.x.abs() - 1.0).abs() < 1e-4, "x {}", p.x);
             assert!((p.y.abs() - 1.0).abs() < 1e-4, "y {}", p.y);
             assert!((p.z.abs() - 1.0).abs() < 1e-4, "z {}", p.z);
+        }
+    }
+
+    #[test]
+    fn build_convex_mesh_rotated_box_is_closed() {
+        // Regression (CodeRabbit 4930326658): on rotated planes the
+        // 1024-scale clip arithmetic gives copies of one corner up to
+        // ~1.2e-4 apart — past the 1e-5 weld — leaving extra vertices
+        // and edges with `face_b = -1`. A closed box must have exactly
+        // 8 vertices, 12 edges, and two incident faces per edge.
+        fn rot(v: Vector3) -> Vector3 {
+            // Ry(37°) then Rx(23°).
+            let (sy, cy) = (37f32.to_radians().sin(), 37f32.to_radians().cos());
+            let x = v.x * cy + v.z * sy;
+            let z0 = -v.x * sy + v.z * cy;
+            let (sx, cx) = (23f32.to_radians().sin(), 23f32.to_radians().cos());
+            let y = v.y * cx - z0 * sx;
+            let z = v.y * sx + z0 * cx;
+            Vector3::new(x, y, z)
+        }
+        let planes: Vec<Plane> = build_box_planes(Vector3::ONE)
+            .iter()
+            .map(|p| Plane::new(rot(p.normal), p.d))
+            .collect();
+        let mesh = build_convex_mesh(&planes);
+        assert_eq!(mesh.faces.len(), 6, "one face per box side");
+        assert_eq!(mesh.vertices.len(), 8, "closed box has 8 corners");
+        assert_eq!(mesh.edges.len(), 12, "closed box has 12 edges");
+        for edge in mesh.edges.iter() {
+            assert!(
+                edge.face_a >= 0 && edge.face_a < mesh.faces.len() as i32,
+                "face_a {}",
+                edge.face_a
+            );
+            assert!(
+                edge.face_b >= 0 && edge.face_b < mesh.faces.len() as i32,
+                "every edge is shared by two faces, got face_b {}",
+                edge.face_b
+            );
+            assert_ne!(edge.face_a, edge.face_b);
         }
     }
 

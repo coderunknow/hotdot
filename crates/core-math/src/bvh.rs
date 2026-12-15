@@ -1815,7 +1815,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 }
             } else {
                 for &child in tnode.children[..tnode.num_children as usize].iter() {
-                    stack.push(child as u32);
+                    stack.push(child);
                 }
             }
         }
@@ -1872,7 +1872,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 }
             } else {
                 for &child in tnode.children[..tnode.num_children as usize].iter() {
-                    stack.push((child as u32, true));
+                    stack.push((child, true));
                 }
             }
         }
@@ -1931,7 +1931,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 }
             } else {
                 for &child in tnode.children[..tnode.num_children as usize].iter() {
-                    stack.push((child as u32, within));
+                    stack.push((child, within));
                 }
             }
         }

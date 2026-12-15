@@ -256,18 +256,36 @@ impl Delaunay3D {
         let mut triangles_inserted: HashMap<[u32; 3], usize> = HashMap::new();
         let mut triangles: Vec<Triangle> = Vec::new();
 
-        for i in 0..point_count {
-            // Skip points whose quantized position duplicates a later
-            // point (the later one is processed instead, upstream
-            // semantics).
-            let mut unique = true;
-            for j in i + 1..point_count {
-                if points[i as usize] == points[j as usize] {
-                    unique = false;
-                    break;
+        // Last input index per point (CodeRabbit 4930326632): the old
+        // forward scan was O(n²) — ~1.25B equality checks for 50k distinct
+        // sites. One pass records the last occurrence; the main loop keeps
+        // its original order and processes only indices that still hold the
+        // record (later duplicates win, upstream semantics). f32 `==`
+        // semantics are preserved: -0.0 and +0.0 share a normalized key,
+        // and NaN never equals anything so NaN points bypass the map.
+        fn point_key(p: Vector3) -> [u32; 3] {
+            let norm = |v: f32| {
+                if v == 0.0 {
+                    0.0f32.to_bits()
+                } else {
+                    v.to_bits()
                 }
+            };
+            [norm(p.x), norm(p.y), norm(p.z)]
+        }
+        let is_nan = |p: Vector3| p.x.is_nan() || p.y.is_nan() || p.z.is_nan();
+        let mut last_index: HashMap<[u32; 3], usize> = HashMap::with_capacity(point_count as usize);
+        for (i, &p) in points[..point_count as usize].iter().enumerate() {
+            if !is_nan(p) {
+                last_index.insert(point_key(p), i);
             }
-            if !unique {
+        }
+
+        for i in 0..point_count {
+            // Skip points whose position duplicates a later point (the
+            // later one is processed instead, upstream semantics).
+            let p = points[i as usize];
+            if !is_nan(p) && last_index.get(&point_key(p)) != Some(&(i as usize)) {
                 continue;
             }
 
@@ -380,6 +398,84 @@ mod tests {
             }
         }
         pts
+    }
+
+    /// Output indices are input-array positions; compare the geometric
+    /// content (sorted vertex coordinates per simplex, normalized so
+    /// -0.0 == 0.0) so streams with different array layouts can be
+    /// equated.
+    fn geometric_simplices(pts: &[Vector3], out: &[OutputSimplex]) -> Vec<Vec<[f32; 3]>> {
+        let norm = |v: f32| if v == 0.0 { 0.0 } else { v };
+        let mut geom: Vec<Vec<[f32; 3]>> = out
+            .iter()
+            .map(|s| {
+                let mut q: Vec<[f32; 3]> = s
+                    .points
+                    .iter()
+                    .map(|&i| {
+                        let p = pts[i as usize];
+                        [norm(p.x), norm(p.y), norm(p.z)]
+                    })
+                    .collect();
+                q.sort_by(|a, b| {
+                    a[0].partial_cmp(&b[0])
+                        .unwrap()
+                        .then(a[1].partial_cmp(&b[1]).unwrap())
+                        .then(a[2].partial_cmp(&b[2]).unwrap())
+                });
+                q
+            })
+            .collect();
+        geom.sort_by(|a, b| {
+            for (x, y) in a.iter().zip(b.iter()) {
+                let ord = x[0]
+                    .partial_cmp(&y[0])
+                    .unwrap()
+                    .then(x[1].partial_cmp(&y[1]).unwrap())
+                    .then(x[2].partial_cmp(&y[2]).unwrap());
+                if ord != std::cmp::Ordering::Equal {
+                    return ord;
+                }
+            }
+            std::cmp::Ordering::Equal
+        });
+        geom
+    }
+
+    #[test]
+    fn duplicate_points_keep_last_occurrence() {
+        // Regression (CodeRabbit 4930326632): last-occurrence dedup via
+        // the new index map must yield the same geometry as processing
+        // the deduped sequence directly. -0.0 duplicates 0.0 under f32
+        // `==`, so the normalized key must too. (Array layouts differ —
+        // the duplicate occupies an extra slot — hence geometric compare.)
+        let a = Vector3::new(0.0, 0.0, 0.0);
+        let b = Vector3::new(1.0, 0.0, 0.0);
+        let c = Vector3::new(0.0, 1.0, 0.0);
+        let d = Vector3::new(0.0, 0.0, 1.0);
+        let e = Vector3::new(1.0, 1.0, 0.0);
+
+        let with_dup = [a, b, c, d, e, Vector3::new(-0.0, 0.0, 0.0)];
+        // `a` is processed last in both streams.
+        let deduped = [b, c, d, e, a];
+        let out_dup = Delaunay3D::tetrahedralize(&with_dup);
+        let out_control = Delaunay3D::tetrahedralize(&deduped);
+        assert!(!out_control.is_empty(), "control must tetrahedralize");
+        assert_eq!(
+            geometric_simplices(&with_dup, &out_dup),
+            geometric_simplices(&deduped, &out_control)
+        );
+    }
+
+    #[test]
+    fn nan_points_do_not_break_dedup() {
+        // NaN never equals anything: it must bypass the dedup map exactly
+        // as the old scan did (no skip of the *other* points, no panic).
+        // NaN input still degrades the circum-sphere math upstream-style,
+        // so only crash-freedom is asserted here.
+        let mut pts = cube_points();
+        pts.push(Vector3::new(f32::NAN, 0.0, 0.0));
+        let _ = Delaunay3D::tetrahedralize(&pts);
     }
 
     #[test]

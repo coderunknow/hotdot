@@ -4998,7 +4998,7 @@ mod tests {
         n.set_fractal_type(FractalType::None);
         let v = n.get_noise_3d(17.0 / 48.0, -1.0 / 12.0, 17.0 / 48.0);
         assert!(
-            (v - 0.086_518_243).abs() < 1e-6,
+            ((f64::from(v)) - 0.086_518_243).abs() < 1e-6,
             "expected 0.086518243 (pinned header), got {v}"
         );
     }
