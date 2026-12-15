@@ -161,12 +161,15 @@ impl AStar3D {
 
     /// Returns the lowest id not used by any point (Godot
     /// `get_available_point_id`).
-    pub fn get_available_point_id(&self) -> i64 {
-        let mut cur = self.last_free_id;
-        while self.points.contains_key(&cur) {
-            cur += 1;
+    pub fn get_available_point_id(&mut self) -> i64 {
+        if self.points.contains_key(&self.last_free_id) {
+            let mut cur = self.last_free_id + 1;
+            while self.points.contains_key(&cur) {
+                cur += 1;
+            }
+            self.last_free_id = cur;
         }
-        cur
+        self.last_free_id
     }
 
     /// Adds a point or updates the position/weight of an existing one
@@ -680,7 +683,7 @@ impl AStar2D {
 
     /// Returns the lowest id not used by any point (Godot
     /// `get_available_point_id`).
-    pub fn get_available_point_id(&self) -> i64 {
+    pub fn get_available_point_id(&mut self) -> i64 {
         self.astar.get_available_point_id()
     }
 
@@ -1113,5 +1116,24 @@ mod tests {
         assert!(!a.has_point(1));
         a.clear();
         assert_eq!(a.get_point_count(), 0);
+    }
+
+    #[test]
+    fn available_id_caches_scan() {
+        // regression (CodeRabbit #4915157271): the free-id scan must
+        // advance last_free_id (a_star.cpp:37-47) so repeated calls do
+        // not rescan from zero.
+        let mut a = AStar3D::new();
+        for id in 0..10 {
+            a.add_point(id, Vector3::new(id as f32, 0.0, 0.0), 1.0);
+        }
+        assert_eq!(a.get_available_point_id(), 10);
+        a.add_point(10, Vector3::new(10.0, 0.0, 0.0), 1.0);
+        assert_eq!(a.get_available_point_id(), 11);
+        // Removing the tail id re-offers it (remove sets last_free_id).
+        a.remove_point(10);
+        assert_eq!(a.get_available_point_id(), 10);
+        // Second call is stable.
+        assert_eq!(a.get_available_point_id(), 10);
     }
 }

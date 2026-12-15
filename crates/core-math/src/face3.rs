@@ -78,8 +78,14 @@ impl Face3 {
                     }
                     below.push(self.vertex[i]);
                 }
-                // Edge to the next vertex may cross the plane.
+                // Edge to the next vertex may cross the plane. When the
+                // far endpoint lies *in* the plane it is added by its own
+                // loop iteration; pushing it here would duplicate it and
+                // overflow the 4-slot buffer (CodeRabbit #4915157361).
                 let next = self.vertex[(i + 1) % 3];
+                if plane.has_point(next, CMP_EPSILON) {
+                    continue;
+                }
                 let inters = plane.intersects_segment(self.vertex[i], next);
                 let Some(inters) = inters else { continue };
                 if above.len() >= 4 || below.len() >= 4 {
@@ -507,5 +513,21 @@ mod tests {
             assert!(p.x + p.y <= 1.0 + EPS);
             assert!(p.z.abs() <= EPS);
         }
+    }
+
+    #[test]
+    fn split_by_plane_on_plane_vertex_no_duplicate() {
+        // regression (CodeRabbit #4915157361): the far endpoint lying in
+        // the plane must not be pushed twice (4-slot overflow → 0 faces).
+        let f = Face3::new(
+            Vector3::new(0.0, 0.0, 0.0),
+            Vector3::new(1.0, 1.0, 0.0),
+            Vector3::new(-1.0, 1.0, 0.0),
+        );
+        let plane = Plane::new(Vector3::new(1.0, 0.0, 0.0), 0.0);
+        let (faces, over) = f.split_by_plane(plane);
+        assert_eq!(faces.len(), 2, "expected two halves, got {}", faces.len());
+        assert_eq!(over.len(), 2);
+        assert!(over[0] && over[1]);
     }
 }

@@ -410,12 +410,13 @@ impl Basis {
         Self::from_elements(scale.x, 0.0, 0.0, 0.0, scale.y, 0.0, 0.0, 0.0, scale.z)
     }
 
-    /// Multiplies rows by scale from the left (Godot `scale`).
+    /// Multiplies each row by the corresponding scale component —
+    /// global (world-space) scaling (Godot `scale`, basis.cpp:235).
     #[inline]
     pub fn scale(&mut self, scale: Vector3) {
-        self.rows[0] *= scale;
-        self.rows[1] *= scale;
-        self.rows[2] *= scale;
+        self.rows[0] *= scale.x;
+        self.rows[1] *= scale.y;
+        self.rows[2] *= scale.z;
     }
 
     /// Returns the left-scaled copy (Godot `scaled`).
@@ -1594,5 +1595,22 @@ mod tests {
         let r1 = Basis::from_axis_angle(Vector3::UP, 1.0);
         assert_basis_approx(r0.slerp(r1, 0.0), r0);
         assert_basis_approx(r0.slerp(r1, 1.0), r1);
+    }
+
+    #[test]
+    fn scale_is_global_and_scale_local_componentwise() {
+        // regression (CodeRabbit #4915157329): scale must scale rows by
+        // the matching component (basis.cpp:235), not componentwise.
+        let mut m = Basis::from_elements(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+        m.scale(Vector3::new(2.0, 3.0, 4.0));
+        assert_eq!(m.rows[0], Vector3::new(0.0, 3.0, 0.0));
+        assert_eq!(m.rows[1], Vector3::new(-2.0, 0.0, 0.0));
+        assert_eq!(m.rows[2], Vector3::new(0.0, 0.0, 4.0));
+        // scale_local stays componentwise per row (basis.cpp:247).
+        let mut l = Basis::from_elements(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
+        l.scale_local(Vector3::new(2.0, 3.0, 4.0));
+        assert_eq!(l.rows[0], Vector3::new(0.0, 3.0, 0.0));
+        assert_eq!(l.rows[1], Vector3::new(-2.0, 0.0, 0.0));
+        assert_eq!(l.rows[2], Vector3::new(0.0, 0.0, 4.0));
     }
 }

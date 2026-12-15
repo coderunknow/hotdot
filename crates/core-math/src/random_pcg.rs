@@ -257,14 +257,17 @@ pub fn rand() -> u32 {
     DEFAULT_RAND.with(|r| r.borrow_mut().rand())
 }
 
-/// Godot `Math::randd` (double overload of the global family).
+/// Godot `Math::randd` (double overload of the global family) — one raw
+/// draw divided by `UINT32_MAX` (math_funcs.h:709-714), NOT the instance
+/// 3-draw trick sampler.
 pub fn randd() -> f64 {
-    DEFAULT_RAND.with(|r| r.borrow_mut().randd())
+    f64::from(DEFAULT_RAND.with(|r| r.borrow_mut().rand())) / f64::from(u32::MAX)
 }
 
-/// Godot `Math::randf`.
+/// Godot `Math::randf` — one raw draw divided by `UINT32_MAX`
+/// (math_funcs.h:712-714).
 pub fn randf() -> f32 {
-    DEFAULT_RAND.with(|r| r.borrow_mut().randf())
+    f32::from(DEFAULT_RAND.with(|r| r.borrow_mut().rand())) / f32::from(u32::MAX)
 }
 
 /// Godot `Math::randfn` (f32 primary — crate convention, upstream's
@@ -424,5 +427,20 @@ mod tests {
         assert!((0.0..1.0).contains(&random_f64(0.0, 1.0)));
         assert!((1..=6).contains(&random_i32(1, 6)));
         randomize(); // must not panic; reseeds from wall clock
+    }
+
+    #[test]
+    fn global_randf_consumes_one_draw() {
+        // regression (CodeRabbit #4915157476): upstream Math::randf is
+        // one raw draw / UINT32_MAX (math_funcs.h:712-714), so the next
+        // rand() must be the SECOND stream value after the seed.
+        crate::random_pcg::seed(42);
+        let f = crate::random_pcg::randf();
+        assert!((0.0..1.0).contains(&f));
+        assert_eq!(crate::random_pcg::rand(), 1919685028);
+        crate::random_pcg::seed(42);
+        let d = crate::random_pcg::randd();
+        assert!((0.0..1.0).contains(&d));
+        assert_eq!(crate::random_pcg::rand(), 1919685028);
     }
 }

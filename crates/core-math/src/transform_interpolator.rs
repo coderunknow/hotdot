@@ -110,8 +110,12 @@ impl TransformInterpolator {
     }
 
     /// Selects the interpolation method for a basis pair: `Lerp` if either
-    /// basis is non-orthogonal / wrongly scaled / degenerate; `ScaledSlerp`
-    /// if either needed column normalization; else `Slerp`.
+    /// basis is non-orthogonal / wrongly scaled / degenerate, or the pair
+    /// is nearly identical; otherwise the classification of the *second*
+    /// basis wins (`ScaledSlerp` when it needed column normalization,
+    /// else `Slerp`). The second-wins asymmetry matches upstream
+    /// `_test_basis` call order (CodeRabbit #4915157489 — upstream-faithful,
+    /// doc corrected rather than behavior diverging).
     pub fn find_method(a: Basis, b: Basis) -> Method {
         let (method, q0) = test_basis(a, false);
         if method == Method::Lerp {

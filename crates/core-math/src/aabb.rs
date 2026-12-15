@@ -661,6 +661,12 @@ impl AABB {
         self.size.x -= crate::math::fposmodp(self.size.x, unit);
         self.size.y -= crate::math::fposmodp(self.size.y, unit);
         self.size.z -= crate::math::fposmodp(self.size.z, unit);
+
+        self.size.x += unit;
+        self.size.y += unit;
+        self.size.z += unit;
+
+        self.size -= self.position;
     }
 
     /// Returns a quantized copy (Godot `AABB.quantized`).
@@ -1153,5 +1159,22 @@ mod tests {
             Vector3::new(0.0, -5.0, 0.0),
         )];
         assert!(!b.inside_convex_shape(&far_cap));
+    }
+
+    #[test]
+    fn quantize_snaps_upper_bound_to_next_unit() {
+        // regression (CodeRabbit #4915157290): upstream advances the
+        // snapped end by one unit then subtracts the snapped position
+        // (aabb.h:499-515).
+        let mut a = AABB::new(Vector3::new(4.0, 4.0, 4.0), Vector3::new(2.0, 2.0, 2.0));
+        a.quantize(1.0);
+        assert_eq!(a.position, Vector3::new(4.0, 4.0, 4.0));
+        assert_eq!(a.size, Vector3::new(3.0, 3.0, 3.0));
+        assert_eq!(a.get_end(), Vector3::new(7.0, 7.0, 7.0));
+        // Non-aligned box: [1.5, 2.9) → snapped [1, 3).
+        let mut b = AABB::new(Vector3::new(1.5, 0.0, 0.0), Vector3::new(1.4, 1.0, 1.0));
+        b.quantize(1.0);
+        assert_eq!(b.position, Vector3::new(1.0, 0.0, 0.0));
+        assert_eq!(b.get_end(), Vector3::new(3.0, 1.0, 1.0));
     }
 }

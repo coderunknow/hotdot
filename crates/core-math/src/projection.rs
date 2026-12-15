@@ -620,7 +620,7 @@ impl Projection {
     /// Vertical FOV from horizontal FOV (Godot `Projection.get_fovy`).
     #[inline]
     pub fn get_fovy(fovx: f32, aspect: f32) -> f32 {
-        math::rad_to_deg((aspect * math::deg_to_rad(fovx) * 0.5).tan() * 2.0)
+        math::rad_to_deg((aspect * math::deg_to_rad(fovx) * 0.5).atan() * 2.0)
     }
 
     /// Aspect ratio of the projection plane (Godot `get_aspect`).
@@ -1512,5 +1512,14 @@ mod tests {
         c.columns[0][0] += 1.0;
         assert!(a != c);
         assert!(!a.is_same(c));
+    }
+
+    #[test]
+    fn get_fovy_inverts_fovx() {
+        // regression (CodeRabbit #4915157428): needs atan, not tan*2.
+        assert!((Projection::get_fovy(90.0, 1.0) - 90.0).abs() < 1e-4);
+        // aspect 2, fovx 90° → 2*atan(2*tan(45°)) = 126.8698976...
+        let f = Projection::get_fovy(90.0, 2.0);
+        assert!((f - 126.86989764584402).abs() < 1e-3, "got {f}");
     }
 }
