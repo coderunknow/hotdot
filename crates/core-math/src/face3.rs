@@ -528,6 +528,7 @@ mod tests {
         let (faces, over) = f.split_by_plane(plane);
         assert_eq!(faces.len(), 2, "expected two halves, got {}", faces.len());
         assert_eq!(over.len(), 2);
-        assert!(over[0] && over[1]);
+        assert!(over[0], "above face first");
+        assert!(!over[1], "below face second");
     }
 }

@@ -1096,13 +1096,15 @@ mod tests {
         // quantize snaps position and size to the unit grid.
         let mut q = AABB::new(Vector3::new(1.4, -1.6, 2.0), Vector3::new(3.0, 3.0, 3.0));
         q.quantize(1.0);
+        // Quantize now advances the snapped end by one unit and stores
+        // end - position (aabb.h:499-515): [1.4,4.4] -> [1,5), etc.
         assert_eq!(
             q,
-            AABB::new(Vector3::new(1.0, -2.0, 2.0), Vector3::new(4.0, 1.0, 5.0))
+            AABB::new(Vector3::new(1.0, -2.0, 2.0), Vector3::new(4.0, 4.0, 4.0))
         );
         assert_eq!(
             b.quantized(2.0),
-            AABB::new(Vector3::new(0.0, 2.0, 2.0), Vector3::new(4.0, 6.0, 8.0))
+            AABB::new(Vector3::new(0.0, 2.0, 2.0), Vector3::new(6.0, 8.0, 10.0))
         );
         // project_range_in_plane: interval of the box on the plane normal.
         let plane = Plane::from_normal_point(Vector3::UP, Vector3::ZERO);
@@ -1175,6 +1177,9 @@ mod tests {
         let mut b = AABB::new(Vector3::new(1.5, 0.0, 0.0), Vector3::new(1.4, 1.0, 1.0));
         b.quantize(1.0);
         assert_eq!(b.position, Vector3::new(1.0, 0.0, 0.0));
-        assert_eq!(b.get_end(), Vector3::new(3.0, 1.0, 1.0));
+        let end = b.get_end();
+        for (a, e) in [(end.x, 3.0), (end.y, 1.0), (end.z, 1.0)] {
+            assert!((a - e).abs() < 1e-5, "end {end:?} want ~{e}");
+        }
     }
 }

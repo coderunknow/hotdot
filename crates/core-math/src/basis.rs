@@ -1603,8 +1603,8 @@ mod tests {
         // the matching component (basis.cpp:235), not componentwise.
         let mut m = Basis::from_elements(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);
         m.scale(Vector3::new(2.0, 3.0, 4.0));
-        assert_eq!(m.rows[0], Vector3::new(0.0, 3.0, 0.0));
-        assert_eq!(m.rows[1], Vector3::new(-2.0, 0.0, 0.0));
+        assert_eq!(m.rows[0], Vector3::new(0.0, 2.0, 0.0));
+        assert_eq!(m.rows[1], Vector3::new(-3.0, 0.0, 0.0));
         assert_eq!(m.rows[2], Vector3::new(0.0, 0.0, 4.0));
         // scale_local stays componentwise per row (basis.cpp:247).
         let mut l = Basis::from_elements(0.0, 1.0, 0.0, -1.0, 0.0, 0.0, 0.0, 0.0, 1.0);

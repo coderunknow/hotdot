@@ -620,7 +620,7 @@ impl Projection {
     /// Vertical FOV from horizontal FOV (Godot `Projection.get_fovy`).
     #[inline]
     pub fn get_fovy(fovx: f32, aspect: f32) -> f32 {
-        math::rad_to_deg((aspect * math::deg_to_rad(fovx) * 0.5).atan() * 2.0)
+        math::rad_to_deg((aspect * (math::deg_to_rad(fovx) * 0.5).tan()).atan() * 2.0)
     }
 
     /// Aspect ratio of the projection plane (Godot `get_aspect`).

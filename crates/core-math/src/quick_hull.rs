@@ -145,9 +145,9 @@ impl QuickHull {
                 }
             }
             // Reject inputs whose points are all collinear: no third
-            // vertex off the seed line (CR #4915157443). `!(x > eps)`
-            // also catches NaN distances from zero-length normals.
-            if !(maxd > CMP_EPSILON) {
+            // vertex off the seed line (CR #4915157443). Non-finite
+            // maxd covers NaN distances from zero-length normals.
+            if !maxd.is_finite() || maxd <= CMP_EPSILON {
                 return None;
             }
         }
@@ -169,7 +169,7 @@ impl QuickHull {
             }
             // Reject planar inputs: no fourth vertex off the seed plane
             // would leave repeated vertices in the faces (CR #4915157443).
-            if !(maxd > CMP_EPSILON) {
+            if !maxd.is_finite() || maxd <= CMP_EPSILON {
                 return None;
             }
         }
@@ -430,8 +430,7 @@ impl QuickHull {
                         candidate.insert(insert_at + off, v);
                     }
                     let mut seen = std::collections::HashSet::new();
-                    let simple = candidate.len() >= 3
-                        && candidate.iter().all(|&v| seen.insert(v));
+                    let simple = candidate.len() >= 3 && candidate.iter().all(|&v| seen.insert(v));
                     if simple && !inserts.is_empty() {
                         ret_faces[e_idx].as_mut().unwrap().indices = candidate;
                         // Repoint every edge of the spliced segment from

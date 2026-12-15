@@ -2026,11 +2026,7 @@ mod tests {
         let mesh = build_convex_mesh(&planes);
         assert_eq!(mesh.faces.len(), 6, "faces: {}", mesh.faces.len());
         for f in &mesh.faces {
-            assert!(
-                f.indices.len() >= 3,
-                "degenerate ring: {:?}",
-                f.indices
-            );
+            assert!(f.indices.len() >= 3, "degenerate ring: {:?}", f.indices);
             for w in f.indices.windows(2) {
                 assert_ne!(w[0], w[1], "repeated index in ring {:?}", f.indices);
             }
