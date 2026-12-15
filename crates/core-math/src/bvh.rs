@@ -583,14 +583,6 @@ impl<const MAX_ITEMS: usize> Default for TLeaf<MAX_ITEMS> {
 impl<const MAX_ITEMS: usize> TLeaf<MAX_ITEMS> {
     /// AABB of a slot (upstream `get_aabb`).
     pub fn get_aabb(&self, id: u32) -> BvhAbb {
-        // TEMP diagnostic: distinct panic lines encode the bad id class
-        // (CI annotations only carry the panic location).
-        if id == BVH_INACTIVE {
-            panic!("item_id is BVH_INACTIVE");
-        }
-        if id == BVH_INVALID {
-            panic!("item_id is BVH_INVALID");
-        }
         self.aabbs[id as usize]
     }
 
@@ -1052,10 +1044,6 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         let tnode = self.nodes.get(owner_node_id);
         assert!(tnode.is_leaf());
         let leaf_id = tnode.get_leaf_id() as u32;
-        // TEMP diagnostic: caller identity via panic line.
-        if ref0.item_id == BVH_INACTIVE || ref0.item_id == BVH_INVALID {
-            panic!("DIAG node_remove_item bad item_id");
-        }
         let old_aabb = self.leaves.get(leaf_id).get_aabb(ref0.item_id);
 
         // Shrink the node bound to decide whether a refit is needed.
@@ -1128,6 +1116,10 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
 
         let item_id = self.leaves.get_mut(leaf_id).request_item();
         debug_assert_ne!(item_id, BVH_INVALID);
+        // Upstream `ref.item_id = leaf.request_item()` — without this the
+        // ref keeps a stale/default slot and later removes cull the wrong
+        // entry.
+        self.refs.get_mut(ref_id).item_id = item_id;
         *self.leaves.get_mut(leaf_id).get_aabb_mut(item_id) = aabb;
         *self.leaves.get_mut(leaf_id).get_item_ref_id_mut(item_id) = ref_id;
         needs_refit
@@ -1161,9 +1153,6 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             let leaf_id = self.nodes.get(node_id).get_leaf_id() as u32;
             let num = self.leaves.get(leaf_id).num_items as u32;
             for n in 0..num {
-                if (n as usize) >= MAX_ITEMS {
-                    panic!("DIAG node_update_aabb loop OOB");
-                }
                 let leaf_aabb = self.leaves.get(leaf_id).get_aabb(n);
                 self.nodes.get_mut(node_id).aabb.merge(leaf_aabb);
             }
@@ -2127,9 +2116,6 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             // without shrinking it.
             let leaf_id = tnode.get_leaf_id() as u32;
             let item_id = self.refs.get(ref_id).item_id;
-            if item_id == BVH_INACTIVE || item_id == BVH_INVALID {
-                panic!("DIAG item_move fast bad item_id");
-            }
             let leaf_abb = self.leaves.get(leaf_id).get_aabb(item_id);
             if self.expanded_aabb_encloses_not_shrink(leaf_abb.to_aabb(), aabb) {
                 return false;
@@ -2223,9 +2209,6 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         let tnode = self.nodes.get(ref0.tnode_id);
         debug_assert!(tnode.is_leaf());
         let leaf_id = tnode.get_leaf_id() as u32;
-        if ref0.item_id == BVH_INACTIVE || ref0.item_id == BVH_INVALID {
-            panic!("DIAG item_get_abb bad item_id");
-        }
         self.leaves.get(leaf_id).get_aabb(ref0.item_id)
     }
 
@@ -3153,15 +3136,7 @@ mod tests {
         let mut hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 25.0), 32, None, 1);
         hits.sort_unstable();
         let expected: Vec<u32> = (0..20).collect();
-        // TEMP diagnostic: distinguish missing vs extra hits by panic line.
-        let missing: Vec<u32> = expected.iter().copied().filter(|x| !hits.contains(x)).collect();
-        if !missing.is_empty() {
-            panic!("DIAG incremental missing");
-        }
-        let extra: Vec<u32> = hits.iter().copied().filter(|x| !expected.contains(x)).collect();
-        if !extra.is_empty() {
-            panic!("DIAG incremental extra");
-        }
+        assert_eq!(hits, expected);
     }
 
     #[test]
