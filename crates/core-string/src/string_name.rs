@@ -44,6 +44,44 @@ pub struct StringName {
     inner: Option<Arc<StringNameData>>,
 }
 
+impl Drop for StringNameData {
+    fn drop(&mut self) {
+        // Reclaim the intern entry when the last handle expires (CodeRabbit
+        // 4930326727; upstream removes individual entries on final release
+        // in `string_name.cpp`). A newer entry for the same text may have
+        // already replaced ours — only remove when the stored weak still
+        // points at this allocation.
+        let mut table = intern_table().lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(weak) = table.get(&self.name) {
+            if weak.as_ptr() == std::ptr::from_ref(self) {
+                table.remove(&self.name);
+            }
+        }
+    }
+}
+
+impl StringName {
+    /// Introspection: number of live intern entries (test/diagnostic aid;
+    /// upstream exposes no equivalent — used to prove reclamation).
+    pub fn interned_count() -> usize {
+        intern_table()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .len()
+    }
+
+    /// Introspection: whether the table still holds an entry for `p_name`
+    /// (live or dead weak). Unlike a plain lookup this distinguishes
+    /// "reclaimed" from "left behind", so tests can prove reclamation
+    /// without racing other tests' counts.
+    pub fn intern_entry_exists(p_name: &GString) -> bool {
+        intern_table()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains_key(p_name)
+    }
+}
+
 impl StringName {
     /// The shared empty `StringName` (upstream `StringName::EMPTY`).
     pub const EMPTY: StringName = StringName { inner: None };

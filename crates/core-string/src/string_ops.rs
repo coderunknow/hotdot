@@ -660,15 +660,24 @@ impl GString {
         if len == 0 {
             return ret;
         }
+        // Empty delimiters would match at every position with length 0
+        // and spin forever (`from = end + 0`); drop them so a nonempty
+        // delimiter still wins at its actual position (CodeRabbit
+        // 4930326745). With none left there is simply no split.
+        let splitters: Vec<GString> = p_splitters
+            .iter()
+            .filter(|s| s.length() > 0)
+            .cloned()
+            .collect();
         let mut from = 0i64;
         loop {
             let mut idx: i64 = 0;
-            let mut end = self.findmk(p_splitters, from, Some(&mut idx));
+            let mut end = self.findmk(&splitters, from, Some(&mut idx));
             let mut spl_len = 1i64;
             if end < 0 {
                 end = len;
             } else {
-                spl_len = p_splitters[idx as usize].length();
+                spl_len = splitters[idx as usize].length();
             }
             if p_allow_empty || end > from {
                 ret.push(self.substr(from, end - from).to_float());
@@ -718,15 +727,22 @@ impl GString {
         if len == 0 {
             return ret;
         }
+        // Same empty-delimiter guard as `split_floats_mk` (CodeRabbit
+        // 4930326745).
+        let splitters: Vec<GString> = p_splitters
+            .iter()
+            .filter(|s| s.length() > 0)
+            .cloned()
+            .collect();
         let mut from = 0i64;
         loop {
             let mut idx: i64 = 0;
-            let mut end = self.findmk(p_splitters, from, Some(&mut idx));
+            let mut end = self.findmk(&splitters, from, Some(&mut idx));
             let mut spl_len = 1i64;
             if end < 0 {
                 end = len;
             } else {
-                spl_len = p_splitters[idx as usize].length();
+                spl_len = splitters[idx as usize].length();
             }
             if p_allow_empty || end > from {
                 ret.push(GString::to_int_slice(
@@ -1077,7 +1093,7 @@ impl GString {
         if limit == 0 || p_str.is_empty() {
             return 0;
         }
-        let mut integer: i64 = 0;
+        let mut integer: u64 = 0;
         let mut sign: i64 = 1;
         let mut reading_int = false;
         let mut done = false;
@@ -1104,19 +1120,38 @@ impl GString {
                 }
             }
             if char_utils::is_digit(c) {
-                if integer > i64::MAX / 10 {
+                let digit = u64::from(c - b'0' as u32);
+                // Sign-specific magnitude bound (CodeRabbit 4930326759):
+                // positive ≤ i64::MAX, negative ≤ i64::MAX + 1 so the
+                // exact minimum "-9223372036854775808" parses. The old
+                // `integer > MAX / 10` precheck admitted the prefix of
+                // "9223372036854775808" and then overflowed on digit 8.
+                let bound: u64 = if sign == -1 {
+                    i64::MAX as u64 + 1
+                } else {
+                    i64::MAX as u64
+                };
+                if integer > bound / 10 || (integer == bound / 10 && digit > bound % 10) {
                     // Upstream ERR_FAIL (clamped and not) returns the
                     // same signed limit; only the dropped message
                     // differs.
                     let _ = p_clamp;
                     return if sign == 1 { i64::MAX } else { i64::MIN };
                 }
-                integer = integer * 10 + (c - b'0' as u32) as i64;
+                integer = integer * 10 + digit;
             } else {
                 done = true;
             }
         }
-        sign * integer
+        if sign == -1 {
+            if integer == (1u64 << 63) {
+                i64::MIN
+            } else {
+                -(integer as i64)
+            }
+        } else {
+            integer as i64
+        }
     }
 
     /// Hex string → `i64` (upstream `hex_to_int`): optional sign,
@@ -1519,34 +1554,49 @@ fn base_is_subsequence_of(this: &GString, p_string: &GString, ci: bool) -> bool 
 }
 
 /// Upstream `_wildcard_match` (note: `?` never matches `.`).
+///
+/// Iterative two-row DP (CodeRabbit 4930326773): the recursive
+/// backtracking form revisits the same (pattern, text) positions through
+/// different `*` paths — combinatorial blow-up and stack growth on short
+/// adversarial inputs. DP is O(pattern × text) time / O(text) space and
+/// preserves the exact rules (`?` never matches `.`; case folding via
+/// `ucaps::find_upper`).
 fn wildcard_match(p_pattern: &[u32], p_string: &[u32], p_case_sensitive: bool) -> bool {
-    let first = p_pattern.first().copied();
-    match first {
-        None => p_string.is_empty(),
-        Some(0x2A) => {
-            // '*'
-            wildcard_match(&p_pattern[1..], p_string, p_case_sensitive)
-                || (!p_string.is_empty()
-                    && wildcard_match(p_pattern, &p_string[1..], p_case_sensitive))
-        }
-        Some(0x3F) => {
-            // '?'
-            !p_string.is_empty()
-                && p_string[0] != b'.' as u32
-                && wildcard_match(&p_pattern[1..], &p_string[1..], p_case_sensitive)
-        }
-        Some(pat) => {
-            let head = p_string.first().copied().map(|s| {
-                if p_case_sensitive {
-                    s == pat
-                } else {
-                    ucaps::find_upper(s) == ucaps::find_upper(pat)
+    let n = p_string.len();
+    // `prev[j]` = pattern prefix so far matches string prefix of len j.
+    let mut prev = vec![false; n + 1];
+    prev[0] = true; // empty pattern matches empty text
+    for &pat in p_pattern {
+        let mut curr = vec![false; n + 1];
+        match pat {
+            0x2A => {
+                // '*': consume nothing (prev[j]) or one more char (curr[j-1]).
+                curr[0] = prev[0];
+                for j in 1..=n {
+                    curr[j] = prev[j] || curr[j - 1];
                 }
-            });
-            head.unwrap_or(false)
-                && wildcard_match(&p_pattern[1..], &p_string[1..], p_case_sensitive)
+            }
+            0x3F => {
+                // '?': exactly one char, never '.'.
+                for j in 1..=n {
+                    curr[j] = prev[j - 1] && p_string[j - 1] != b'.' as u32;
+                }
+            }
+            pat => {
+                for j in 1..=n {
+                    let s = p_string[j - 1];
+                    let same = if p_case_sensitive {
+                        s == pat
+                    } else {
+                        ucaps::find_upper(s) == ucaps::find_upper(pat)
+                    };
+                    curr[j] = prev[j - 1] && same;
+                }
+            }
         }
+        prev = curr;
     }
+    prev[n]
 }
 
 /// Upstream `_to_int`: accumulate digits in `u64` up to `p_to`

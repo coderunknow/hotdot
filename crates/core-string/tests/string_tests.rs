@@ -9,7 +9,7 @@
 //! `real_t = double` expectations are used (the port's numeric APIs
 //! are `f64`).
 
-use core_string::GString;
+use core_string::{GString, StringName};
 
 fn g(s: &str) -> GString {
     GString::from_str(s)
@@ -1058,4 +1058,125 @@ fn path_helpers() {
     assert_eq!(g("res://").path_join(&g("data.bin")), g("res://data.bin"));
     assert_eq!(g("res://").path_join(&g("/data.bin")), g("res:///data.bin"));
     assert!(g("//server/share").is_network_share_path());
+}
+
+#[test]
+fn split_mk_empty_delimiters_terminate() {
+    // Regression (CodeRabbit 4930326745): an empty delimiter matched at
+    // position 0 with length 0 — `from = end + 0` spun forever (and grew
+    // without bound when `p_allow_empty`).
+    let one = g("1");
+    assert_eq!(one.split_floats_mk(&[g("")], true), vec![1.0]);
+    assert_eq!(one.split_ints_mk(&[g("")], true), vec![1]);
+
+    // A nonempty delimiter still wins at its actual position.
+    let two = g("1,2");
+    assert_eq!(two.split_floats_mk(&[g(""), g(",")], true), vec![1.0, 2.0]);
+    assert_eq!(two.split_ints_mk(&[g(","), g("")], false), vec![1, 2]);
+    assert_eq!(two.split_floats_mk(&[g(","), g("")], false), vec![1.0, 2.0]);
+}
+
+#[test]
+fn to_int_slice_overflow_boundaries() {
+    // Regression (CodeRabbit 4930326759): the `> MAX/10` precheck
+    // admitted 922337203685477580 (i64::MAX/10) and then overflowed on
+    // the final digit; the negative exact minimum must parse too.
+    fn s(v: &str) -> Vec<u32> {
+        v.bytes().map(u32::from).collect()
+    }
+    assert_eq!(
+        GString::to_int_slice(&s("9223372036854775807"), -1, false),
+        i64::MAX
+    );
+    assert_eq!(
+        GString::to_int_slice(&s("9223372036854775808"), -1, false),
+        i64::MAX
+    );
+    assert_eq!(
+        GString::to_int_slice(&s("-9223372036854775808"), -1, false),
+        i64::MIN
+    );
+    assert_eq!(
+        GString::to_int_slice(&s("-9223372036854775809"), -1, false),
+        i64::MIN
+    );
+    assert_eq!(
+        GString::to_int_slice(&s("18446744073709551616"), -1, false),
+        i64::MAX
+    );
+    // The split entry points share the parser.
+    assert_eq!(
+        g("9223372036854775808,7").split_ints(&g(","), false),
+        vec![i64::MAX, 7]
+    );
+    assert_eq!(
+        g("-9223372036854775808").split_ints(&g(","), false),
+        vec![i64::MIN]
+    );
+}
+
+#[test]
+fn wildcard_match_is_bounded_and_rules_hold() {
+    // Regression (CodeRabbit 4930326773): the recursive matcher
+    // backtracked combinatorially across `*` tokens — this miss used to
+    // grow the call stack / run for a very long time. The DP form is
+    // O(pattern x text).
+    let hard = g("*a*b*c*d*e*f*g*h*i*j*");
+    let text = g("aaaaaaaaaaaaaaaaaaaaX");
+    assert!(!text.r#match(&hard));
+    assert!(!text.matchn(&hard));
+
+    // Rule preserved: `?` never matches `.`.
+    assert!(g("axc").r#match(&g("a?c")));
+    assert!(!g("a.c").r#match(&g("a?c")));
+    assert!(!g("abc").r#match(&g("a?d")));
+
+    // Case folding still flows through matchn.
+    assert!(g("AbC").matchn(&g("a*c")));
+    assert!(g("abc").r#match(&g("a*c")));
+    assert!(!g("abc").r#match(&g("a*d")));
+    // Star absorbs across the middle; empty match works.
+    assert!(g("anythinggoeshere").r#match(&g("*")));
+    // Established wrapper semantics (upstream `match`): an empty string
+    // or empty pattern never matches — kept identical through the DP
+    // rewrite.
+    assert!(!g("").r#match(&g("*")));
+    assert!(!g("").r#match(&g("")));
+    assert!(!g("x").r#match(&g("")));
+}
+
+#[test]
+fn string_name_reclaims_expired_entries() {
+    // Regression (CodeRabbit 4930326727): the intern table used to keep
+    // a key + dead Weak for every distinct name ever created — memory
+    // grew with name *history*, not live names. Unique names make the
+    // assertions race-free against parallel tests.
+    let probe_a = g("reclaim_alpha_unique_9301");
+    let probe_b = g("reclaim_beta_unique_9302");
+
+    {
+        let a = StringName::from_gstring(&probe_a, false);
+        let b = StringName::from_gstring(&probe_b, false);
+        assert!(StringName::intern_entry_exists(&probe_a));
+        assert!(StringName::intern_entry_exists(&probe_b));
+        // Interning reuses the live entry.
+        let a2 = StringName::from_gstring(&probe_a, false);
+        assert_eq!(a, a2);
+        drop(a2);
+        assert!(StringName::intern_entry_exists(&probe_a));
+        drop(a);
+        // `b` still alive — its entry must survive.
+        assert!(StringName::intern_entry_exists(&probe_b));
+        drop(b);
+    }
+
+    // Both expired: entries must be gone, not left behind as dead Weaks.
+    assert!(!StringName::intern_entry_exists(&probe_a));
+    assert!(!StringName::intern_entry_exists(&probe_b));
+
+    // Re-interning after reclamation works normally.
+    let again = StringName::from_gstring(&probe_a, false);
+    assert!(StringName::intern_entry_exists(&probe_a));
+    drop(again);
+    assert!(!StringName::intern_entry_exists(&probe_a));
 }
