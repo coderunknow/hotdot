@@ -447,3 +447,39 @@ the by-value form) and String-formatting APIs.
 - Next: Phase 1.4 **List** (`list.h` + `test_list.cpp` golden) →
   **HashMap** (`hash_map.h` + `test_hash_map.cpp`) → CI/CD upgrade
   pass → ResourceUID text encoding → Phase 2.
+
+## Round R13 snapshot (2026-12-15, ~16:00-17:15 UTC — Phase 1.4 containers + CI upgrades)
+
+- **`List<T>` landed (`64136da`)** — full `list.h` port: element
+  handles are `(list-id, slot)` over a tombstoned arena (upstream
+  pointer-stability), foreign-list checks preserved (insert panics =
+  CRASH_COND, erase/swap/move fail soft = ERR_FAIL), dead-handle
+  access panics instead of UB, reverse swaps values (upstream
+  semantics), stable sort. Golden `test_list.cpp` → **30 tests**
+  (Variant/Color case uses `&str` values — Variant is Phase 2;
+  `transfer_to_back` deferred with the allocator).
+- **`HashMap<K, V>` landed (`dca0c65`)** — full `hash_map.h` port:
+  insertion-order iteration (Vec entries + HashMap lookup), overwrite
+  keeps position, erase preserves relative order, sort/sort_by
+  reorders iteration, element handles are key identities.
+  `K: Clone` mirrors C++ copy semantics and keeps `Borrow<Q>` lookups
+  (`&str` into `String` keys). `operator[]` = `Index` (panic on
+  missing) + `IndexMut` (default-insert). Golden `test_hash_map.cpp`
+  → **12 tests**. Deviations documented: erase O(n) order-preserving
+  shift vs upstream O(1); custom Hasher/Comparator deferred.
+  core-templates now **68 tests** (was 26).
+- **CI/CD upgrades (`90a1356`)**:
+  1. `cargo doc --workspace` job with `RUSTDOCFLAGS=-D warnings`
+     (rustdoc catches what fmt/clippy/test cannot: broken intra-doc
+     links — it immediately found 3 real ones: `Index`/`IndexMut`
+     links in hash_map.rs, private `BVH_INVALID` link in bvh.rs).
+  2. Failure-log artifacts: fmt/clippy/test jobs tee full output to
+     `failure-*.log` and upload via `actions/upload-artifact` on
+     failure — the first machine-fetchable copy of CI failures (job
+     logs live on blob storage this sandbox cannot reach; annotations
+     stay the quick-look channel).
+- Workspace: **420 tests green** locally (core-math 280,
+  core-string 72, core-templates 68); local prek oracle
+  (`prek run --from-ref`) passes; fmt + clippy (CI oracle) clean.
+- Next: ResourceUID text encoding → matrix row 5 update → Phase 2
+  (Variant) → further audit rounds until the goal time.
