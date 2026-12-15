@@ -1518,8 +1518,9 @@ mod tests {
     fn get_fovy_inverts_fovx() {
         // regression (CodeRabbit #4915157428): needs atan, not tan*2.
         assert!((Projection::get_fovy(90.0, 1.0) - 90.0).abs() < 1e-4);
-        // aspect 2, fovx 90° → 2*atan(2*tan(45°)) = 126.8698976...
+        // aspect 2, fovx 90° → 2*atan(2*tan(45°)) = 2*atan(2).
         let f = Projection::get_fovy(90.0, 2.0);
-        assert!((f - 126.86989764584402).abs() < 1e-3, "got {f}");
+        let want = 2.0f32.atan().to_degrees() * 2.0;
+        assert!((f - want).abs() < 1e-3, "got {f} want {want}");
     }
 }
