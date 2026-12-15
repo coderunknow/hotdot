@@ -1185,11 +1185,27 @@ impl Projection {
         // 11. z range from plane distances, with safeguards.
         let mut z_near = -near_plane.distance_to(origin);
         let mut z_far = -far_plane.distance_to(origin);
-        z_near = z_near.max(origin.z + 0.01);
+        // The safeguard must keep a positive minimum *distance* in the
+        // camera-relative frame: `origin.z + 0.01` (inherited from C++)
+        // replaced correct near distances with a world-space Z and could
+        // clip near geometry both eyes see (CodeRabbit 4930326694 —
+        // deliberate fix of an upstream bug, documented deviation).
+        z_near = z_near.max(0.01);
         z_far = z_far.max(z_near + 1.0);
 
-        // 12. build the combined frustum.
-        proj.set_frustum(min_vec.x, max_vec.x, min_vec.y, max_vec.y, z_near, z_far);
+        // 12. build the combined frustum. Lateral bounds are apex-relative:
+        // the final translation (step 13) re-expresses the result in the
+        // original frame, so passing world-space bounds here clipped points
+        // one eye could see whenever `origin.x/y != 0` (CodeRabbit
+        // 4930326712 — deliberate fix of an upstream bug).
+        proj.set_frustum(
+            min_vec.x - origin.x,
+            max_vec.x - origin.x,
+            min_vec.y - origin.y,
+            max_vec.y - origin.y,
+            z_near,
+            z_far,
+        );
 
         // 13. shift by -origin.
         let main_offset = Transform3D::new(Basis::IDENTITY, -origin);
@@ -1522,5 +1538,59 @@ mod tests {
         let f = Projection::get_fovy(90.0, 2.0);
         let want = 2.0f32.atan().to_degrees() * 2.0;
         assert!((f - want).abs() < 1e-3, "got {f} want {want}");
+    }
+
+    fn combined_eye(bounds: f32, near: f32, far: f32) -> Projection {
+        let mut eye = Projection::IDENTITY;
+        eye.set_frustum(-bounds, bounds, -bounds, bounds, near, far);
+        eye
+    }
+
+    fn clip_visible(proj: Projection, p: Vector3) -> bool {
+        let clip = proj.xform(Vector4::new(p.x, p.y, p.z, 1.0));
+        // f32 tolerance: points exactly on a plane (e.g. the near plane)
+        // can land a few ULPs outside after the combine.
+        let e = 1e-4 * clip.w.max(1.0);
+        clip.x >= -clip.w - e
+            && clip.x <= clip.w + e
+            && clip.y >= -clip.w - e
+            && clip.y <= clip.w + e
+            && clip.z >= -clip.w - e
+            && clip.z <= clip.w + e
+    }
+
+    #[test]
+    fn combined_projection_keeps_shared_near_geometry_visible() {
+        // CodeRabbit 4930326694: parallel eyes at Z=2, X offsets
+        // -0.5/+0.5, eye frusta bounds ±1 near 1 far 10. The point
+        // (0, 0, 0.5) is inside both eyes; the world-space near safeguard
+        // used to push the combined near plane past it.
+        let eye = combined_eye(1.0, 1.0, 10.0);
+        let off_a = Transform3D::new(Basis::IDENTITY, Vector3::new(-0.5, 0.0, 2.0));
+        let off_b = Transform3D::new(Basis::IDENTITY, Vector3::new(0.5, 0.0, 2.0));
+        let combined =
+            Projection::create_combined_projection(Transform3D::IDENTITY, eye, off_a, eye, off_b);
+        assert!(
+            clip_visible(combined, Vector3::new(0.0, 0.0, 0.5)),
+            "near geometry both eyes see must stay inside the combined frustum"
+        );
+    }
+
+    #[test]
+    fn combined_projection_bounds_are_apex_relative() {
+        // CodeRabbit 4930326712: eye X offsets 1.5/2.5 at Z=0 — the
+        // outer side planes meet at apex (2, 0, 0.5), so world-space
+        // near bounds [0.5, 3.5] must be re-centered to [-1.5, 1.5]
+        // before the final translation. (0.75, 0, -1) sits inside the
+        // left eye's frustum and must survive the combine.
+        let eye = combined_eye(1.0, 1.0, 10.0);
+        let off_a = Transform3D::new(Basis::IDENTITY, Vector3::new(1.5, 0.0, 0.0));
+        let off_b = Transform3D::new(Basis::IDENTITY, Vector3::new(2.5, 0.0, 0.0));
+        let combined =
+            Projection::create_combined_projection(Transform3D::IDENTITY, eye, off_a, eye, off_b);
+        assert!(
+            clip_visible(combined, Vector3::new(0.75, 0.0, -1.0)),
+            "a point inside the left eye must stay inside the combined frustum"
+        );
     }
 }
