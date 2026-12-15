@@ -1052,6 +1052,10 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         let tnode = self.nodes.get(owner_node_id);
         assert!(tnode.is_leaf());
         let leaf_id = tnode.get_leaf_id() as u32;
+        // TEMP diagnostic: caller identity via panic line.
+        if ref0.item_id == BVH_INACTIVE || ref0.item_id == BVH_INVALID {
+            panic!("DIAG node_remove_item bad item_id");
+        }
         let old_aabb = self.leaves.get(leaf_id).get_aabb(ref0.item_id);
 
         // Shrink the node bound to decide whether a refit is needed.
@@ -1157,6 +1161,9 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             let leaf_id = self.nodes.get(node_id).get_leaf_id() as u32;
             let num = self.leaves.get(leaf_id).num_items as u32;
             for n in 0..num {
+                if (n as usize) >= MAX_ITEMS {
+                    panic!("DIAG node_update_aabb loop OOB");
+                }
                 let leaf_aabb = self.leaves.get(leaf_id).get_aabb(n);
                 self.nodes.get_mut(node_id).aabb.merge(leaf_aabb);
             }
@@ -2120,6 +2127,9 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             // without shrinking it.
             let leaf_id = tnode.get_leaf_id() as u32;
             let item_id = self.refs.get(ref_id).item_id;
+            if item_id == BVH_INACTIVE || item_id == BVH_INVALID {
+                panic!("DIAG item_move fast bad item_id");
+            }
             let leaf_abb = self.leaves.get(leaf_id).get_aabb(item_id);
             if self.expanded_aabb_encloses_not_shrink(leaf_abb.to_aabb(), aabb) {
                 return false;
@@ -2213,6 +2223,9 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         let tnode = self.nodes.get(ref0.tnode_id);
         debug_assert!(tnode.is_leaf());
         let leaf_id = tnode.get_leaf_id() as u32;
+        if ref0.item_id == BVH_INACTIVE || ref0.item_id == BVH_INVALID {
+            panic!("DIAG item_get_abb bad item_id");
+        }
         self.leaves.get(leaf_id).get_aabb(ref0.item_id)
     }
 
