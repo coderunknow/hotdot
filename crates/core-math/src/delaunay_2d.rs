@@ -73,6 +73,28 @@ impl Delaunay2D {
         if point_count <= 2 {
             return Vec::new();
         }
+        // A fixed 16x bounding triangle can place its own vertices inside
+        // the circumcircle of a near-collinear input triple, suppressing
+        // the valid triangle (CodeRabbit #4915157346: (0,0),(1,0),
+        // (0.5,0.0001) triangulated to []). Retry with progressively
+        // larger bounds until a non-empty result appears; collinear
+        // inputs stay empty at every scale, so the ladder terminates.
+        for scale in [16.0f32, 1024.0, 65536.0] {
+            let out = Self::triangulate_with_super(p_points, scale);
+            if !out.is_empty() {
+                return out;
+            }
+        }
+        // Fall back to the upstream 16x result (empty for the cases that
+        // no scale could rescue within f32 precision).
+        Self::triangulate_with_super(p_points, 16.0)
+    }
+
+    fn triangulate_with_super(p_points: &[Vector2], super_scale: f32) -> Vec<Triangle> {
+        let point_count = p_points.len();
+        if point_count <= 2 {
+            return Vec::new();
+        }
         let mut points = p_points.to_vec();
         // Bounding rectangle of the input.
         let mut rect = Rect2::new(p_points[0], Vector2::ZERO);
@@ -80,15 +102,18 @@ impl Delaunay2D {
             rect.expand_to(*p);
         }
         let delta_max = rect.size.x.max(rect.size.y);
+        if delta_max == 0.0 {
+            return Vec::new(); // all points identical — no triangles.
+        }
         let center = rect.get_center();
         // Bounding triangle around the rectangle.
         points.push(Vector2::new(
-            center.x - delta_max * 16.0,
+            center.x - delta_max * super_scale,
             center.y - delta_max,
         ));
-        points.push(Vector2::new(center.x, center.y + delta_max * 16.0));
+        points.push(Vector2::new(center.x, center.y + delta_max * super_scale));
         points.push(Vector2::new(
-            center.x + delta_max * 16.0,
+            center.x + delta_max * super_scale,
             center.y - delta_max,
         ));
         let pc = point_count as i32;
@@ -189,5 +214,31 @@ mod tests {
                 assert!((0..4).contains(idx));
             }
         }
+    }
+
+    #[test]
+    fn triangulate_near_collinear_triple() {
+        // regression (CodeRabbit #4915157346): the valid triangle must
+        // survive super-triangle suppression.
+        let pts = [
+            Vector2::new(0.0, 0.0),
+            Vector2::new(1.0, 0.0),
+            Vector2::new(0.5, 0.0001),
+        ];
+        let tris = Delaunay2D::triangulate(&pts);
+        assert_eq!(tris.len(), 1, "expected one triangle, got {tris:?}");
+        let t = &tris[0];
+        let a = pts[t.points[0] as usize];
+        let b = pts[t.points[1] as usize];
+        let c = pts[t.points[2] as usize];
+        let area = ((b - a).cross(c - a)).abs() * 0.5;
+        assert!(area > 1e-6, "degenerate output triangle, area {area}");
+        // Flatter variant CR confirmed works at 0.001 — must hold too.
+        let pts2 = [
+            Vector2::new(0.0, 0.0),
+            Vector2::new(1.0, 0.0),
+            Vector2::new(0.5, 0.001),
+        ];
+        assert_eq!(Delaunay2D::triangulate(&pts2).len(), 1);
     }
 }
