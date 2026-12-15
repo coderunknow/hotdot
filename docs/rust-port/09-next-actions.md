@@ -360,3 +360,47 @@ the by-value form) and String-formatting APIs.
   empty) and removed after green.
 - Deferred, documented in-file: Image texture APIs, GDVIRTUAL/bindings,
   f64 mode.
+
+## Round R11 snapshot (2026-12-15, ~13:10-14:00 UTC — Phase 1.3 done, 1.4 started)
+
+- **Phase 1.3 strings COMPLETE, CI green ×2** (`83bf8cf` run
+  `49543173602` successors + `356afac` Rust Builds/GHA success):
+  - `core-string` GString + 55-test golden suite (`d32bb88`,
+    `38bc51d`, `83bf8cf` incl. CI clippy `needless_range_loop`
+    fix at `string_ops.rs:1222` — CI annotations remain the
+    clippy oracle vs local 1.99).
+  - **StringName** (`string_name.rs`): global-intern Arc entries,
+    pointer-equality semantics, djb2 hash, `%` unique-name,
+    AlphCompare.
+  - **NodePath** (`node_path.rs`): full parse/concat/slice/
+    simplify/rel_path_to/get_as_property_path/hash surface,
+    OnceLock caches (clippy `arc_with_non_send_sync` fix),
+    golden port of `test_node_path.cpp` (4 cases, incl. 18-row
+    slice table).
+  - **translation.rs**: ETR/ETRN/RTR/RTRN/TTRC/TPL/PNAME/GNAME
+    identity hooks (no TranslationServer; documented).
+  - New tests: 13 node-path/StringName + 1 translation = 69
+    core-string tests; workspace 269+69 green locally.
+  - `pub fn match` → `r#match` keyword fixes (`38bc51d`).
+- **CodeRabbit re-review requested** on PR #6
+  (comment `7736429042`) covering the string crate.
+- **Phase 1.4 containers STARTED** (`42ba388`):
+  - New workspace member `crates/core-templates`.
+  - **RID** — golden `test_rid.cpp` (5 cases; RID_Owner thread
+    case deferred with the allocator).
+  - **Vector\<T\>** — Vec-backed port of `vector.h` (i64 index
+    surface, silent set/remove, crash-on-OOB get, exact
+    find/rfind/slice/bisect arithmetic); golden
+    `test_vector.cpp` 21 cases (byte-array cases deferred —
+    needs byte-view trait; Cyclic Reference N/A without CoW;
+    sort_custom uses ASCII no-case comparator — upstream
+    NaturalNoCaseComparator deferred with string extras).
+  - Decisions recorded in crate docs: CowData → `Vec` value
+    semantics; **Array/Dictionary move to Phase 2** (Variant-
+    backed — `Vector<Variant>`/ordered Variant map; not faked);
+    `sort` is stable (upstream quicksort unstable — stronger
+    guarantee, documented); ResourceUID singleton/cache-I/O
+    deferred (pure id text encoding to follow this phase).
+- Next: Phase 1.4 List (`list.h` + `test_list.cpp` golden) →
+  HashMap (`hash_map.h` + `test_hash_map.cpp`) → ResourceUID
+  text encoding → matrix row 5 update → Phase 2.
