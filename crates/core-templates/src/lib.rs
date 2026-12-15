@@ -7,6 +7,9 @@
 //!   (`core/templates/vector.h`).
 //! - [`List<T>`] — doubly-linked list (`core/templates/list.h`).
 //! - [`HashMap<K, V>`] — hash map (`core/templates/hash_map.h`).
+//! - [`ResourceUid`] + [`id_to_text`]/[`text_to_id`] — pure UID
+//!   text codec and id registry (`core/io/resource_uid.*`); cache
+//!   I/O and singleton deferred.
 //!
 //! Port decisions (recorded in `docs/rust-port/07-decisions.md` as
 //! the phase progresses):
@@ -34,11 +37,13 @@
 
 pub mod hash_map;
 pub mod list;
+pub mod resource_uid;
 pub mod rid;
 pub mod vector;
 
 pub use hash_map::{Element as MapElement, HashMap};
 pub use list::{Element as ListElement, List};
+pub use resource_uid::{id_to_text, text_to_id, ResourceUid, INVALID_ID};
 pub use rid::RID;
 pub use vector::Vector;
 
