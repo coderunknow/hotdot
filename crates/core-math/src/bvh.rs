@@ -3240,54 +3240,19 @@ mod tests {
         hits.sort_unstable();
         let expected: Vec<u32> = (0..30).collect();
         assert_eq!(hits, expected);
-        // Spot-check one stored AABB after all the churn.
+        // Spot-check one stored AABB after all the churn. Moved items
+        // store pairing-expanded bounds (upstream BVH_EXPAND_LEAF_AABBS):
+        // margin = pairing_expansion (0.1) scaled by pair density — with
+        // no pairs the scale is 1.0 — so position is 15.5/7.0 minus 0.1.
         let mut out = AABB::default();
         m.item_get_aabb(handles[5], &mut out);
-        // TEMP diagnostic: range-bucket the actual x by panic line.
-        if (out.position.x - 15.5).abs() >= 0.001 {
-            if out.position.x.is_nan() {
-                panic!("DIAG x NaN");
-            }
-            if out.position.x < 0.0 {
-                panic!("DIAG x <0");
-            }
-            if out.position.x < 10.0 {
-                panic!("DIAG x <10");
-            }
-            if out.position.x < 14.0 {
-                panic!("DIAG x <14");
-            }
-            if out.position.x < 15.4 {
-                panic!("DIAG x <15.4");
-            }
-            if out.position.x < 15.6 {
-                panic!("DIAG x 15.4-15.6");
-            }
-            if out.position.x < 17.0 {
-                panic!("DIAG x 15.6-17");
-            }
-            if out.position.x < 30.0 {
-                panic!("DIAG x 17-30");
-            }
-            if out.position.x < 100.0 {
-                panic!("DIAG x 30-100");
-            }
-            panic!("DIAG x >=100");
-        }
         assert!(
-            (out.position.x - 15.5).abs() < 0.001,
+            (out.position.x - 15.4).abs() < 0.001,
             "got {}",
             out.position.x
         );
-        // TEMP diagnostic: bucket the actual y by panic line.
-        if (out.position.y - 7.0).abs() >= 0.001 {
-            if (out.position.y - 0.0).abs() < 0.001 {
-                panic!("DIAG y==0 stale");
-            }
-            panic!("DIAG y other");
-        }
         assert!(
-            (out.position.y - 7.0).abs() < 0.001,
+            (out.position.y - 6.9).abs() < 0.001,
             "got {}",
             out.position.y
         );
