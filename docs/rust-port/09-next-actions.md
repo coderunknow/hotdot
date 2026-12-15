@@ -292,6 +292,29 @@ the by-value form) and String-formatting APIs.
   `wrap_geometry` re-export, `too_many_arguments`/`needless_late_init`
   in the wrap helpers, `identity-op`/`unnecessary_cast` in tests.
 
+## Round R9 snapshot (2026-12-15, ~05:25-06:20 UTC)
+
+- **CodeRabbit review triage (14 majors)** against godot@f2547cf —
+  13 fixed with regression tests, 1 rejected, 1 doc-corrected
+  (full table in PR comment `#issuecomment-7725033675`):
+  - a_star free-id cache advance; AABB::quantize `+unit`/`-position`
+    semantics; Basis::scale row-scalar; delaunay_2d super-triangle
+    scale ladder (16/1024/65536); face3 on-plane split guard;
+    build_convex_mesh seed-quad growth + proven-redundancy clip filter
+    + weld 1e-5; Projection::get_fovy atan; quick_hull NaN-safe span
+    checks + simple-ring splice validation; Math::randf/randd globals
+    one-draw/UINT32_MAX.
+  - Rejected: basis Jacobi denominator (already `rows[j][j]-rows[i][i]`,
+    basis.cpp:194). Doc-corrected: `find_method` second-wins matches
+    upstream `_test_basis` order.
+- CI fallout fixed over 3 pushes (get_fovy missing tan, test
+  expectations, clippy neg-cmp + excessive-precision, fmt joins).
+- **`92c337d` run `49476791278`: ALL GREEN — fmt, clippy, tests
+  ubuntu+windows+macOS (252), bench gate.** Test count 240 → 252.
+- Deferred (documented, heavy): BVH port (1.2 remainder), clipper2
+  (no crate on network), MathFunc String APIs (standing String-defer
+  convention).
+
 ## Round R8 snapshot (2026-12-14, ~20:30 UTC)
 
 - **R8 — FastNoiseLite F5 (3.41/3.64)**: `crates/core-math/src/
