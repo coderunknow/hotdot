@@ -3243,11 +3243,28 @@ mod tests {
         // Spot-check one stored AABB after all the churn.
         let mut out = AABB::default();
         m.item_get_aabb(handles[5], &mut out);
+        // TEMP diagnostic: bucket the actual x by panic line.
+        if (out.position.x - 15.5).abs() >= 0.001 {
+            if (out.position.x - 15.0).abs() < 0.001 {
+                panic!("DIAG x==15.0 stale");
+            }
+            if (out.position.x - 16.5).abs() < 0.001 {
+                panic!("DIAG x==16.5 center");
+            }
+            panic!("DIAG x other");
+        }
         assert!(
             (out.position.x - 15.5).abs() < 0.001,
             "got {}",
             out.position.x
         );
+        // TEMP diagnostic: bucket the actual y by panic line.
+        if (out.position.y - 7.0).abs() >= 0.001 {
+            if (out.position.y - 0.0).abs() < 0.001 {
+                panic!("DIAG y==0 stale");
+            }
+            panic!("DIAG y other");
+        }
         assert!(
             (out.position.y - 7.0).abs() < 0.001,
             "got {}",
