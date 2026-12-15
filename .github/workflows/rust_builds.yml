@@ -47,9 +47,52 @@ jobs:
           if [ "$status" -ne 0 ]; then
             ann=$(printf '%s\n' "$out" | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
             echo "::error::$ann"
+            printf '%s\n' "$out" > failure-rust-fmt.log
             exit "$status"
           fi
         shell: bash
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-log-rust-fmt
+          path: failure-rust-fmt.log
+          if-no-files-found: ignore
+
+  rust-docs:
+    # Docs gate: rustdoc with `-D warnings` catches broken intra-doc
+    # links and missing-doc regressions that `cargo test`/clippy do
+    # not see (the crates deny missing_docs in-source; rustdoc checks
+    # the links between items).
+    name: cargo doc (warnings denied)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show toolchain
+        run: cargo --version && rustc --version
+      - name: Build docs (deny warnings)
+        # Same annotation pattern as fmt: job logs live on blob
+        # storage unreachable from the sandbox, annotations do not.
+        run: |
+          set +e
+          out=$(RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            printf '%s\n' "$out" > failure-rust-docs.log
+            ann=$(printf '%s\n' "$out" | grep -E 'error|warning|^ *--> |note: ' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit "$status"
+          fi
+        shell: bash
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-log-rust-docs
+          path: failure-rust-docs.log
+          if-no-files-found: ignore
 
   rust-clippy:
     name: cargo clippy
@@ -70,9 +113,17 @@ jobs:
           if [ "$status" -ne 0 ]; then
             ann=$(printf '%s\n' "$out" | grep -E 'error|warning: |panicked|^ *--> |expected|^ *found |note: ' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
             echo "::error::$ann"
+            printf '%s\n' "$out" > failure-rust-clippy.log
             exit "$status"
           fi
         shell: bash
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-log-rust-clippy
+          path: failure-rust-clippy.log
+          if-no-files-found: ignore
 
   rust-test:
     name: cargo test (${{ matrix.os }})
@@ -97,9 +148,17 @@ jobs:
           if [ "$status" -ne 0 ]; then
             ann=$(printf '%s\n' "$out" | grep -E 'error|panicked|FAILED|failures:|^ *--> |expected|^ *found ' | head -200 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
             echo "::error::$ann"
+            printf '%s\n' "$out" > "failure-rust-test-${{ matrix.os }}.log"
             exit "$status"
           fi
         shell: bash
+      - name: Upload failure log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: failure-log-rust-test-${{ matrix.os }}
+          path: failure-rust-test-*.log
+          if-no-files-found: ignore
 
   rust-bench:
     # Name kept stable: it may be referenced as a required status check.

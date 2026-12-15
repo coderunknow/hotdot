@@ -397,7 +397,7 @@ impl BvhAbb {
 // ---------------------------------------------------------------------------
 
 /// Item handle (upstream `BVHHandle`); `0` is a valid reference, only
-/// [`BVH_INVALID`] is invalid.
+/// `BVH_INVALID` is invalid.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub struct BvhHandle {
     data: u32,
@@ -429,7 +429,7 @@ impl BvhHandle {
 /// Reference record pointing at a leaf slot (upstream `ItemRef`).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ItemRef {
-    /// Owning node id, [`BVH_INACTIVE`] when deactivated, [`BVH_INVALID`]
+    /// Owning node id, [`BVH_INACTIVE`] when deactivated, `BVH_INVALID`
     /// when removed.
     pub tnode_id: u32,
     /// Slot index inside the leaf.
@@ -516,7 +516,7 @@ impl ItemPairs {
         self.extended_pairs.push(PairLink { handle, userdata });
     }
 
-    /// Position of a link, [`BVH_INVALID`] when absent (upstream
+    /// Position of a link, `BVH_INVALID` when absent (upstream
     /// `find_pair_to`).
     pub fn find_pair_to(&self, handle: BvhHandle) -> u32 {
         self.extended_pairs
@@ -650,7 +650,7 @@ pub struct TNode<const MAX_CHILDREN: usize> {
     /// Interior: child count; leaf: negated leaf id (leaf id 0 is
     /// disallowed upstream because ids are stored negated).
     num_children: i32,
-    /// Parent node id or [`BVH_INVALID`].
+    /// Parent node id or `BVH_INVALID`.
     pub parent_id: u32,
     /// Child node ids (interior only).
     pub children: [u32; MAX_CHILDREN],

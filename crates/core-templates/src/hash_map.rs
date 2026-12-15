@@ -19,8 +19,9 @@
 //! - Deviation: `erase`/`remove` are O(n) (order-preserving `Vec`
 //!   shift + index rebuild) where upstream is O(1) — documented,
 //!   engine-scale revisit when the allocation layer lands.
-//! - `operator[]` is split into [`Index`] (existing keys; panic when
-//!   missing — Rust's shared `index` cannot insert) and [`IndexMut`]
+//! - `operator[]` is split into [`std::ops::Index`] (existing keys;
+//!   panic when missing — Rust's shared `index` cannot insert) and
+//!   [`std::ops::IndexMut`]
 //!   (inserts a default for missing keys, `V: Default`), matching the
 //!   C++ non-const behavior for the golden `map[k] = v` case.
 //! - `sort` uses `PartialOrd` (NaN keys compare equal and keep their
