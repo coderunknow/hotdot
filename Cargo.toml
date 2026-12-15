@@ -3,7 +3,7 @@
 # until roadmap Phase 11 cutover (docs/rust-port/03-roadmap.md).
 [workspace]
 resolver = "2"
-members = ["crates/core-math", "crates/core-string"]
+members = ["crates/core-math", "crates/core-string", "crates/core-templates"]
 
 [workspace.package]
 # Match the engine version being ported (version.py: 4.9.0.dev).
