@@ -371,23 +371,24 @@ impl<T> List<T> {
         *self.element_mut(elem) = value;
     }
 
-    /// Random access by index (upstream `get(int)`); panics when out
-    /// of bounds (upstream `CRASH_COND`).
-    pub fn get(&self, index: usize) -> &T {
+    /// Random access by index (upstream `get(int)`); panics on any
+    /// bad index, negative included (upstream `CRASH_BAD_INDEX`).
+    /// Godot-shaped `i64` index per crate convention.
+    pub fn get(&self, index: i64) -> &T {
         let idx = self.index_of(index);
         &self.nodes[idx].value
     }
 
     /// Mutable random access (upstream non-const `get(int)`); panics
-    /// when out of bounds.
-    pub fn get_mut(&mut self, index: usize) -> &mut T {
+    /// on any bad index, negative included.
+    pub fn get_mut(&mut self, index: i64) -> &mut T {
         let idx = self.index_of(index);
         &mut self.nodes[idx].value
     }
 
-    fn index_of(&self, index: usize) -> usize {
+    fn index_of(&self, index: i64) -> usize {
         assert!(
-            index < self.len,
+            (0..self.len as i64).contains(&index),
             "List: index {} out of bounds for size {}",
             index,
             self.len

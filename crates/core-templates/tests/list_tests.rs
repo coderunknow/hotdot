@@ -576,3 +576,15 @@ fn list_stability_of_sort_custom() {
     let keys: Vec<&str> = list.iter().map(|e| list.element(e).1).collect();
     assert_eq!(keys, ["x", "y", "a", "b", "c"]);
 }
+
+#[test]
+fn list_get_oob_panics_like_crash_bad_index() {
+    // Upstream `CRASH_BAD_INDEX` fires for negative AND too-large
+    // indices; `get` takes Godot-shaped i64 per crate convention.
+    let list: List<i32> = [10, 20].into_iter().collect();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| list.get(-1)));
+    assert!(result.is_err(), "negative index must panic");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| list.get(2)));
+    assert!(result.is_err(), "index == size must panic");
+    assert_eq!(list.get(1), &20);
+}
