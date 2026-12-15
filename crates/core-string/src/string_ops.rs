@@ -1219,8 +1219,7 @@ impl GString {
             s = 1;
         }
         let mut dot = false;
-        for i in s..self.data.len() {
-            let c = self.data[i];
+        for &c in &self.data[s..] {
             if c == b'.' as u32 {
                 if dot {
                     return false;
