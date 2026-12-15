@@ -397,9 +397,17 @@ impl QuickHull {
                     .plane
                     .is_equal_approx(ret_faces[e_idx].as_ref().unwrap().plane);
                 if coplanar {
-                    // Append the absorbed face's ring right after `a`.
+                    // Splice the absorbed face's ring in after `a`, but
+                    // build it on the side first: accept the merge only
+                    // when the result is a SIMPLE ring (all vertices
+                    // distinct, >= 3). Pinched or double-shared splices
+                    // would otherwise leave a repeated vertex and an edge
+                    // incident twice to one face (CodeRabbit #4915157463
+                    // — square pyramid base). Fallback: leave the facets
+                    // separate, exactly as the review suggests.
                     let o_indices = ret_faces[o_idx].as_ref().unwrap().indices.clone();
                     let o_size = o_indices.len();
+                    let mut inserts: Vec<i32> = Vec::new();
                     'merge: for (j, &o_idx_j) in o_indices.iter().enumerate() {
                         if o_idx_j == a {
                             for k in 0..o_size {
@@ -409,37 +417,50 @@ impl QuickHull {
                                     break; // Already have b!
                                 }
                                 if idx != a {
-                                    ret_faces[e_idx]
-                                        .as_mut()
-                                        .unwrap()
-                                        .indices
-                                        .insert(i + 1, idx);
-                                    i += 1;
-                                }
-                                let edge2 = Edge::new(idx, idxn);
-                                if let Some(connect2) = ret_edges.get_mut(&edge2) {
-                                    // Repoint this edge to the merged face.
-                                    if connect2.left == Some(o_idx) {
-                                        connect2.left = Some(e_idx);
-                                    } else if connect2.right == Some(o_idx) {
-                                        connect2.right = Some(e_idx);
-                                    }
+                                    inserts.push(idx);
                                 }
                             }
                             break 'merge;
                         }
                     }
-                    // Sever remaining connections to the absorbed face.
-                    for connect in ret_edges.values_mut() {
-                        if connect.left == Some(o_idx) {
-                            connect.left = None;
-                        }
-                        if connect.right == Some(o_idx) {
-                            connect.right = None;
-                        }
+                    let e_indices = ret_faces[e_idx].as_ref().unwrap().indices.clone();
+                    let mut candidate = e_indices.clone();
+                    let insert_at = i + 1;
+                    for (off, &v) in inserts.iter().enumerate() {
+                        candidate.insert(insert_at + off, v);
                     }
-                    ret_edges.remove(&edge);
-                    ret_faces[o_idx] = None;
+                    let mut seen = std::collections::HashSet::new();
+                    let simple = candidate.len() >= 3
+                        && candidate.iter().all(|&v| seen.insert(v));
+                    if simple && !inserts.is_empty() {
+                        ret_faces[e_idx].as_mut().unwrap().indices = candidate;
+                        // Repoint every edge of the spliced segment from
+                        // the absorbed face to the merged face.
+                        for pos in i..(i + inserts.len() + 1) {
+                            let n = ret_faces[e_idx].as_ref().unwrap().indices.len();
+                            let idx = ret_faces[e_idx].as_ref().unwrap().indices[pos];
+                            let idxn = ret_faces[e_idx].as_ref().unwrap().indices[(pos + 1) % n];
+                            let edge2 = Edge::new(idx, idxn);
+                            if let Some(connect2) = ret_edges.get_mut(&edge2) {
+                                if connect2.left == Some(o_idx) {
+                                    connect2.left = Some(e_idx);
+                                } else if connect2.right == Some(o_idx) {
+                                    connect2.right = Some(e_idx);
+                                }
+                            }
+                        }
+                        // Sever remaining connections to the absorbed face.
+                        for connect in ret_edges.values_mut() {
+                            if connect.left == Some(o_idx) {
+                                connect.left = None;
+                            }
+                            if connect.right == Some(o_idx) {
+                                connect.right = None;
+                            }
+                        }
+                        ret_edges.remove(&edge);
+                        ret_faces[o_idx] = None;
+                    }
                 }
                 i += 1;
             }
@@ -598,5 +619,41 @@ mod tests {
         // Three non-collinear but coplanar points (CR repro).
         let tri = [Vector3::ZERO, Vector3::RIGHT, Vector3::UP];
         assert!(QuickHull::build(&tri).is_none(), "coplanar triangle");
+    }
+
+    #[test]
+    fn quick_hull_pyramid_merge_keeps_rings_simple() {
+        // regression (CodeRabbit #4915157463): the base-center fan must
+        // merge without repeated ring vertices or double-incident edges;
+        // non-simple splices fall back to separate facets.
+        let pts = vec![
+            Vector3::new(0.0, 0.0, 0.0), // base center, on the surface
+            Vector3::new(0.0, 4.0, 0.0), // apex
+            Vector3::new(-1.0, 0.0, -1.0),
+            Vector3::new(1.0, 0.0, -1.0),
+            Vector3::new(1.0, 0.0, 1.0),
+            Vector3::new(-1.0, 0.0, 1.0),
+        ];
+        let mesh = QuickHull::build(&pts).expect("pyramid hull");
+        for f in &mesh.faces {
+            assert!(f.indices.len() >= 3, "degenerate ring {:?}", f.indices);
+            let mut seen = std::collections::HashSet::new();
+            for &vi in &f.indices {
+                assert!(seen.insert(vi), "repeated vertex in {:?}", f.indices);
+            }
+        }
+        for e in &mesh.edges {
+            assert_ne!(
+                e.face_a, e.face_b,
+                "edge {}-{} incident twice to face {}",
+                e.vertex_a, e.vertex_b, e.face_a
+            );
+        }
+        // 4 sides + base as one merged quad or up to 4 separate facets.
+        assert!(
+            (5..=8).contains(&mesh.faces.len()),
+            "faces {}",
+            mesh.faces.len()
+        );
     }
 }
