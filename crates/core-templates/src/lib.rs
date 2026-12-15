@@ -29,7 +29,7 @@
 //! missing-docs, clippy warnings as errors, Godot-shaped
 //! `i64` indices, silent error paths for engine-style misuse.
 
-#![deny(missing_docs)]
+#![deny(unsafe_code, missing_docs)]
 #![deny(clippy::all)]
 // Pedantic lints stay off: the Godot `i64` index surface triggers
 // cast lints by design (bounds-checked `as` conversions).

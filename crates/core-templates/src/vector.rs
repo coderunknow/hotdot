@@ -66,11 +66,14 @@ impl<T> Vector<T> {
         self.data.is_empty()
     }
 
-    /// Upstream `push_back` (always succeeds in Rust; returns
-    /// `true` for API fidelity).
+    /// Upstream `push_back` — returns `false` on success: the C++
+    /// signature returns `CowData::push_back`'s `Error`, and `OK`
+    /// converts to `false` (`vector.h:75`, `error_list.h`). Rust
+    /// allocation cannot fail, so the status is a constant `OK`
+    /// (CodeRabbit: polarity must match upstream, not intuition).
     pub fn push_back(&mut self, p_elem: T) -> bool {
         self.data.push(p_elem);
-        true
+        false
     }
 
     /// Upstream `append` (alias of `push_back`).

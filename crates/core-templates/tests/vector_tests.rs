@@ -34,6 +34,16 @@ fn list_initialization() {
 }
 
 #[test]
+fn push_back_status_matches_upstream_error_polarity() {
+    // Upstream `Vector::push_back` returns CowData's `Error`; `OK`
+    // (0) converts to `false`, so success is `false` — pinned so the
+    // counter-intuitive polarity cannot "be fixed" by accident.
+    let mut v: core_templates::Vector<i32> = core_templates::Vector::new();
+    assert!(!v.push_back(1), "success must be false (OK == 0)");
+    assert!(!v.append(2), "append inherits the polarity");
+}
+
+#[test]
 fn push_back_and_append() {
     let mut vector = Vector::new();
     vector.push_back(0);
