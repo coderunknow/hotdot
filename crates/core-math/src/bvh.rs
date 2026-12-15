@@ -721,7 +721,10 @@ impl<const MAX_CHILDREN: usize> TNode<MAX_CHILDREN> {
     /// Position of a child, `-1` when absent (upstream `find_child`).
     pub fn find_child(&self, child_node_id: u32) -> i32 {
         debug_assert!(!self.is_leaf());
-        for (n, &child) in self.children[..self.num_children as usize].iter().enumerate() {
+        for (n, &child) in self.children[..self.num_children as usize]
+            .iter()
+            .enumerate()
+        {
             if child as u32 == child_node_id {
                 return n as i32;
             }
@@ -2928,7 +2931,7 @@ mod tests {
     fn handle_zero_is_valid() {
         let h = BvhHandle::from_id(0);
         assert!(!h.is_invalid());
-        assert_ne!(h, BvhHandle::INVALID);
+        assert_ne!(h, BvhHandle::invalid());
         assert_eq!(BvhHandle::from_id(0), h);
     }
 
@@ -3108,10 +3111,7 @@ mod tests {
             Plane::new(Vector3::new(0.0, 0.0, 1.0), 2.0),
             Plane::new(Vector3::new(0.0, 0.0, -1.0), 2.0),
         ];
-        let points = [
-            Vector3::new(-2.0, -2.0, -2.0),
-            Vector3::new(2.0, 2.0, 2.0),
-        ];
+        let points = [Vector3::new(-2.0, -2.0, -2.0), Vector3::new(2.0, 2.0, 2.0)];
         let hits = m.cull_convex(&planes, &points, 8, None, 1);
         assert_eq!(hits, vec![1]);
     }
@@ -3237,7 +3237,15 @@ mod tests {
         // Spot-check one stored AABB after all the churn.
         let mut out = AABB::default();
         m.item_get_aabb(handles[5], &mut out);
-        assert!((out.position.x - 16.0).abs() < 0.001, "got {}", out.position.x);
-        assert!((out.position.y - 7.0).abs() < 0.001, "got {}", out.position.y);
+        assert!(
+            (out.position.x - 16.0).abs() < 0.001,
+            "got {}",
+            out.position.x
+        );
+        assert!(
+            (out.position.y - 7.0).abs() < 0.001,
+            "got {}",
+            out.position.y
+        );
     }
 }
