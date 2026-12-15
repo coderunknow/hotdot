@@ -3153,7 +3153,15 @@ mod tests {
         let mut hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 25.0), 32, None, 1);
         hits.sort_unstable();
         let expected: Vec<u32> = (0..20).collect();
-        assert_eq!(hits, expected);
+        // TEMP diagnostic: distinguish missing vs extra hits by panic line.
+        let missing: Vec<u32> = expected.iter().copied().filter(|x| !hits.contains(x)).collect();
+        if !missing.is_empty() {
+            panic!("DIAG incremental missing");
+        }
+        let extra: Vec<u32> = hits.iter().copied().filter(|x| !expected.contains(x)).collect();
+        if !extra.is_empty() {
+            panic!("DIAG incremental extra");
+        }
     }
 
     #[test]
