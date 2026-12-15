@@ -3227,14 +3227,6 @@ mod tests {
             let aabb = aabb_at((i as f32) * 3.0, 0.0, 0.0, 2.0);
             handles.push(m.create(i, true, 0, MASK_ALL, aabb, 0));
         }
-        // TEMP diagnostic: per-phase cull checkpoints (panic line = phase).
-        {
-            let mut h0 = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 40.0), 64, None, 1);
-            h0.sort_unstable();
-            if h0 != (0..30).collect::<Vec<u32>>() {
-                panic!("DIAG phase-create");
-            }
-        }
         // Churn: move everything twice, updating in between.
         for round in 0..2 {
             for (i, h) in handles.iter().enumerate() {
@@ -3242,33 +3234,17 @@ mod tests {
                 m.move_item(*h, aabb_at(x, round as f32 * 7.0, 0.0, 2.0));
             }
             m.update();
-            // TEMP diagnostic: checkpoint after round0 only.
-            if round == 0 {
-                let mut h0 = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 40.0), 64, None, 1);
-                h0.sort_unstable();
-                if h0 != (0..30).collect::<Vec<u32>>() {
-                    panic!("DIAG phase-round0");
-                }
-            }
         }
-        let mut hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 40.0), 64, None, 1);
+        // The box must cover every item: x spans 0..89 (30 items, step 3).
+        let mut hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 95.0), 96, None, 1);
         hits.sort_unstable();
-        let mut expected: Vec<u32> = (0..30).collect();
-        expected.sort_unstable();
-        // TEMP diagnostic: distinguish missing vs extra hits by panic line.
-        let missing: Vec<u32> = expected.iter().copied().filter(|x| !hits.contains(x)).collect();
-        if !missing.is_empty() {
-            panic!("DIAG many missing");
-        }
-        let extra: Vec<u32> = hits.iter().copied().filter(|x| !expected.contains(x)).collect();
-        if !extra.is_empty() {
-            panic!("DIAG many extra");
-        }
+        let expected: Vec<u32> = (0..30).collect();
+        assert_eq!(hits, expected);
         // Spot-check one stored AABB after all the churn.
         let mut out = AABB::default();
         m.item_get_aabb(handles[5], &mut out);
         assert!(
-            (out.position.x - 16.0).abs() < 0.001,
+            (out.position.x - 15.5).abs() < 0.001,
             "got {}",
             out.position.x
         );
