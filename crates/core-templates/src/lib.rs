@@ -37,7 +37,8 @@ pub mod list;
 pub mod rid;
 pub mod vector;
 
-// `List`/`HashMap` re-exports are added as those modules land.
+pub use hash_map::{Element as MapElement, HashMap};
+pub use list::{Element as ListElement, List};
 pub use rid::RID;
 pub use vector::Vector;
 
