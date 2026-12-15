@@ -796,9 +796,11 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             aabb_shrinkage_threshold: 0.0,
             user_cull_check: None,
         };
-        // Disallow zero leaf ids: reserve slot 0 (stored negated in nodes).
+        // Disallow zero leaf ids: consume slot 0 with a dummy request —
+        // leaf ids are stored negated, and -0 == 0 would not read back as
+        // a leaf (`is_leaf` checks `num_children < 0`).
         let _dummy = tree.leaves.request();
-        debug_assert_ne!(_dummy, 0);
+        debug_assert_eq!(_dummy, 0);
         tree.params_set_pairing_expansion(0.1);
         tree
     }
