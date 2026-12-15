@@ -20,6 +20,10 @@ use crate::aabb::AABB;
 use crate::plane::Plane;
 use crate::vector3::Vector3;
 
+/// User mask-test closure (upstream `USER_CULL_TEST_FUNCTION` /
+/// `USER_PAIR_TEST_FUNCTION`; `None` = always-true dummy).
+pub type UserCheck<T> = Box<dyn Fn(&T, &T) -> bool>;
+
 /// Invalid slot id (`BVHCommon::INVALID`).
 pub const BVH_INVALID: u32 = 0xffff_ffff;
 /// Inactive reference id (`BVHCommon::INACTIVE`).
@@ -242,10 +246,7 @@ impl BvhAbb {
             return false;
         }
         point = -point_offset + ofs;
-        if p.is_point_over(point) {
-            return false;
-        }
-        true
+        !p.is_point_over(point)
     }
 
     /// Fast plane-subset overlap test (upstream
@@ -720,8 +721,8 @@ impl<const MAX_CHILDREN: usize> TNode<MAX_CHILDREN> {
     /// Position of a child, `-1` when absent (upstream `find_child`).
     pub fn find_child(&self, child_node_id: u32) -> i32 {
         debug_assert!(!self.is_leaf());
-        for n in 0..self.num_children as usize {
-            if self.children[n] as u32 == child_node_id {
+        for (n, &child) in self.children[..self.num_children as usize].iter().enumerate() {
+            if child as u32 == child_node_id {
                 return n as i32;
             }
         }
@@ -759,7 +760,7 @@ pub struct BvhTree<
     aabb_shrinkage_threshold: f32,
     /// User cull mask test (upstream `USER_CULL_TEST_FUNCTION`; `None` =
     /// always-true dummy).
-    pub user_cull_check: Option<Box<dyn Fn(&T, &T) -> bool>>,
+    pub user_cull_check: Option<UserCheck<T>>,
 }
 
 impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const USE_PAIRS: bool>
@@ -948,19 +949,6 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         self.root_node_id[tree]
     }
 
-    /// Adds a child link with back-reference (upstream `node_add_child`).
-    fn node_add_child(&mut self, node_id: u32, child_node_id: u32) -> bool {
-        if self.nodes.get(node_id).is_full_of_children() {
-            return false;
-        }
-        let tnode = self.nodes.get_mut(node_id);
-        let slot = tnode.num_children() as usize;
-        tnode.children[slot] = child_node_id as u16;
-        tnode.set_num_children(tnode.num_children() + 1);
-        self.nodes.get_mut(child_node_id).parent_id = node_id;
-        true
-    }
-
     /// Replaces one child with another (upstream `node_replace_child`).
     fn node_replace_child(&mut self, parent_id: u32, old_child_id: u32, new_child_id: u32) {
         let parent = self.nodes.get_mut(parent_id);
@@ -971,9 +959,8 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         self.nodes.get_mut(new_child_id).parent_id = parent_id;
     }
 
-    /// Removes a child, collapsing redundant single-child chains and
-    /// recycling nodes (upstream `node_remove_child`).
-    /// Removes a child link; returns whether `parent_id` itself was
+    /// Removes a child link, collapsing redundant single-child chains;
+    /// returns whether `parent_id` itself was
     /// spliced out and freed (it may collapse to 1 or 0 children).
     fn node_remove_child(&mut self, parent_id: u32, child_id: u32, tree_id: usize) -> bool {
         let parent = self.nodes.get_mut(parent_id);
@@ -1444,8 +1431,8 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         &self,
         num_a: &mut usize,
         num_b: &mut usize,
-        group_a: &mut Vec<u16>,
-        group_b: &mut Vec<u16>,
+        group_a: &mut [u16],
+        group_b: &mut [u16],
         temp_bounds: &[BvhAbb],
         full_bound: BvhAbb,
     ) {
@@ -1559,16 +1546,16 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
 
         // Create two child leaf nodes first.
         let mut child_ids = [0u32; 2];
-        for n in 0..2 {
-            child_ids[n] = self.nodes.request();
-            self.nodes.get_mut(child_ids[n]).clear();
-            self.nodes.get_mut(child_ids[n]).parent_id = node_id;
-            self.node_make_leaf(child_ids[n]);
+        for cid in child_ids.iter_mut() {
+            *cid = self.nodes.request();
+            self.nodes.get_mut(*cid).clear();
+            self.nodes.get_mut(*cid).parent_id = node_id;
+            self.node_make_leaf(*cid);
         }
 
         let orig_leaf_id = self.nodes.get(node_id).get_leaf_id() as u32;
-        for n in 0..2 {
-            self.nodes.get_mut(node_id).children[n] = child_ids[n] as u16;
+        for (n, &cid) in child_ids.iter().enumerate() {
+            self.nodes.get_mut(node_id).children[n] = cid as u16;
         }
         self.nodes.get_mut(node_id).set_num_children(2);
 
@@ -1621,8 +1608,8 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         }
 
         self.leaves.free(orig_leaf_id);
-        for n in 0..2 {
-            self.split_inform_references(child_ids[n]);
+        for &cid in child_ids.iter() {
+            self.split_inform_references(cid);
         }
         self.refit_upward(node_id);
 
@@ -2318,7 +2305,7 @@ pub struct BvhManager<
     tick: u32,
     /// User pair-mask test (upstream `USER_PAIR_TEST_FUNCTION`; `None` =
     /// always-true).
-    pub user_pair_check: Option<Box<dyn Fn(&T, &T) -> bool>>,
+    pub user_pair_check: Option<UserCheck<T>>,
     pair_callback: Option<PairCallback<T>>,
     unpair_callback: Option<UnpairCallback<T>>,
     check_pair_callback: Option<CheckPairCallback<T>>,
@@ -2769,13 +2756,19 @@ impl<
     /// Drops every pair involving an item (upstream
     /// `_remove_pairs_containing`).
     fn remove_pairs_containing(&mut self, handle: BvhHandle) {
-        loop {
-            let h_to = match self.tree.pairs(handle.id()).extended_pairs.first() {
-                Some(l) => l.handle,
-                None => break,
-            };
+        while let Some(h_to) = self.first_pair_handle(handle) {
             self.unpair(handle, h_to);
         }
+    }
+
+    /// First linked partner of an item (borrow-free peek for the
+    /// unpair loop).
+    fn first_pair_handle(&self, handle: BvhHandle) -> Option<BvhHandle> {
+        self.tree
+            .pairs(handle.id())
+            .extended_pairs
+            .first()
+            .map(|l| l.handle)
     }
 
     /// Re-fires the check callback for every pair of an item (upstream
@@ -2958,20 +2951,18 @@ mod tests {
         let mut m = new_manager();
         let h = m.create(1, false, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 1.0), 0);
         assert!(!m.get_active(h));
-        assert!(
-            m.cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1)
-                .is_empty()
-        );
+        assert!(m
+            .cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1)
+            .is_empty());
         assert!(m.activate(h, aabb_at(5.0, 5.0, 5.0, 1.0), false));
         assert!(m.get_active(h));
         let hits = m.cull_aabb(aabb_at(4.0, 4.0, 4.0, 3.0), 8, None, 1);
         assert_eq!(hits, vec![1]);
         assert!(m.deactivate(h));
         assert!(!m.get_active(h));
-        assert!(
-            m.cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1)
-                .is_empty()
-        );
+        assert!(m
+            .cull_aabb(aabb_at(-10.0, -10.0, -10.0, 20.0), 8, None, 1)
+            .is_empty());
         // Second deactivate is a no-op.
         assert!(!m.deactivate(h));
     }
@@ -3000,10 +2991,9 @@ mod tests {
         m.create(2, true, 0, MASK_ALL, aabb_at(10.0, 0.0, 0.0, 2.0), 0);
         let hits = m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1);
         assert_eq!(hits, vec![1]);
-        assert!(
-            m.cull_point(Vector3::new(50.0, 0.0, 0.0), 8, None, 1)
-                .is_empty()
-        );
+        assert!(m
+            .cull_point(Vector3::new(50.0, 0.0, 0.0), 8, None, 1)
+            .is_empty());
         // Segment passing through both boxes.
         let from = Vector3::new(-5.0, 1.0, 1.0);
         let to = Vector3::new(15.0, 1.0, 1.0);
@@ -3035,16 +3025,24 @@ mod tests {
     fn move_item_updates_cull_results() {
         let mut m = new_manager();
         let h = m.create(1, true, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 2.0), 0);
-        assert_eq!(m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1), vec![1]);
-        m.move_item(h, aabb_at(100.0, 100.0, 100.0, 2.0));
-        assert!(
-            m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1)
-                .is_empty()
+        assert_eq!(
+            m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1),
+            vec![1]
         );
-        assert_eq!(m.cull_point(Vector3::new(101.0, 101.0, 101.0), 8, None, 1), vec![1]);
+        m.move_item(h, aabb_at(100.0, 100.0, 100.0, 2.0));
+        assert!(m
+            .cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1)
+            .is_empty());
+        assert_eq!(
+            m.cull_point(Vector3::new(101.0, 101.0, 101.0), 8, None, 1),
+            vec![1]
+        );
         // Move back onto the original spot.
         m.move_item(h, aabb_at(0.0, 0.0, 0.0, 2.0));
-        assert_eq!(m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1), vec![1]);
+        assert_eq!(
+            m.cull_point(Vector3::new(1.0, 1.0, 1.0), 8, None, 1),
+            vec![1]
+        );
     }
 
     #[test]
@@ -3053,10 +3051,9 @@ mod tests {
         let h = m.create(1, true, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 2.0), 0);
         m.create(2, true, 0, MASK_ALL, aabb_at(5.0, 0.0, 0.0, 2.0), 0);
         m.erase(h);
-        assert!(
-            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 1)
-                .is_empty()
-        );
+        assert!(m
+            .cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 1)
+            .is_empty());
         let hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 20.0), 8, None, 1);
         assert_eq!(hits, vec![2]);
     }
@@ -3069,17 +3066,18 @@ mod tests {
         let hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b01);
         assert_eq!(hits, vec![1]);
         // Query mask bit1 only → tree 1 empty.
-        assert!(
-            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10)
-                .is_empty()
-        );
+        assert!(m
+            .cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10)
+            .is_empty());
         // Move to tree 1.
         m.set_tree(h, 1, MASK_ALL, true);
-        assert!(
-            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b01)
-                .is_empty()
+        assert!(m
+            .cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b01)
+            .is_empty());
+        assert_eq!(
+            m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10),
+            vec![1]
         );
-        assert_eq!(m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 4.0), 8, None, 0b10), vec![1]);
         assert_eq!(m.get_tree_id(h), 1);
     }
 
