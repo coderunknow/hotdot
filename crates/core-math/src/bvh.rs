@@ -3239,7 +3239,15 @@ mod tests {
         hits.sort_unstable();
         let mut expected: Vec<u32> = (0..30).collect();
         expected.sort_unstable();
-        assert_eq!(hits, expected);
+        // TEMP diagnostic: distinguish missing vs extra hits by panic line.
+        let missing: Vec<u32> = expected.iter().copied().filter(|x| !hits.contains(x)).collect();
+        if !missing.is_empty() {
+            panic!("DIAG many missing");
+        }
+        let extra: Vec<u32> = hits.iter().copied().filter(|x| !expected.contains(x)).collect();
+        if !extra.is_empty() {
+            panic!("DIAG many extra");
+        }
         // Spot-check one stored AABB after all the churn.
         let mut out = AABB::default();
         m.item_get_aabb(handles[5], &mut out);
