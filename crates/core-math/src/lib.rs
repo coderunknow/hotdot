@@ -23,6 +23,7 @@
 mod a_star;
 mod aabb;
 mod basis;
+mod bvh;
 mod color;
 mod delaunay_2d;
 mod delaunay_3d;
@@ -50,6 +51,10 @@ mod vector4;
 pub use a_star::{AStar2D, AStar3D};
 pub use aabb::AABB;
 pub use basis::Basis;
+pub use bvh::{
+    BvhAbb, BvhHandle, BvhManager, BvhTree, CheckPairCallback, CullParams, IntersectResult,
+    PairCallback, PairToken, Segment, UnpairCallback,
+};
 pub use color::Color;
 pub use delaunay_2d::{Delaunay2D, Edge, Triangle};
 pub use delaunay_3d::{Delaunay3D, OutputSimplex};
