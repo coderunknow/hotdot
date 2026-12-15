@@ -937,8 +937,15 @@ impl MeshData {
 /// C++ writes the local vertex-slot index there).
 pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
     let mut mesh = MeshData::default();
-    // Should compute this from the actual plane.
-    let subplane_size = 1024.0;
+    // Should compute this from the actual plane (upstream TODO): a fixed
+    // 1024 truncates hulls larger than that (CR #4915157373 — box with
+    // extents (2048,1,1) has side faces stopping at ±1024). Grow with
+    // the farthest plane center, keeping 1024 as the upstream floor so
+    // small hulls clip exactly as before.
+    let mut subplane_size = 1024.0f32;
+    for q in planes {
+        subplane_size = subplane_size.max(q.get_center().length() * 2.0);
+    }
     for (i, &p) in planes.iter().enumerate() {
         let mut ref_axis = Vector3::new(0.0, 1.0, 0.0);
         if p.normal.dot(ref_axis).abs() > 0.95 {
@@ -958,7 +965,12 @@ pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
             if j == i {
                 continue;
             }
-            if clip.normal.dot(p.normal) > 0.95 {
+            // Skip only constraints proven redundant: the 0.95 dot-product
+            // filter dropped valid cuts of near-parallel planes (CR
+            // #4915157390 — (0.96,0.28,0)·p <= 1 left vertices violating
+            // it by 0.24). A plane with no vertex in front cannot change
+            // the polygon; the clip loop below is a no-op for it anyway.
+            if vertices.iter().all(|v| clip.distance_to(*v) <= CMP_EPSILON) {
                 continue;
             }
             if vertices.len() < 3 {
@@ -1001,7 +1013,10 @@ pub fn build_convex_mesh(planes: &[Plane]) -> MeshData {
         for &vertex in &vertices {
             let mut idx = -1;
             for (k, &stored) in mesh.vertices.iter().enumerate() {
-                if stored.distance_to(vertex) < 0.001 {
+                // Tight weld: 1e-3 merged corners 5e-4 apart on thin
+                // hulls (CR #4915157409); intersection points computed
+                // in different clip rounds agree to ~1e-5.
+                if stored.distance_to(vertex) < 1e-5 {
                     idx = k as i32;
                     break;
                 }
@@ -1966,5 +1981,67 @@ mod tests {
         let sdf = generate_sdf8(&[0, 1, 4], &[4, 1, 0]);
         assert_eq!(sdf, vec![-4, 0, 4]);
         assert!(generate_sdf8(&[1], &[1, 2]).is_empty());
+    }
+
+    #[test]
+    fn convex_mesh_seed_quad_covers_large_hulls() {
+        // regression (CodeRabbit #4915157373): fixed ±1024 seed quad
+        // truncated side faces of a (2048,1,1) box.
+        let planes = build_box_planes(v(2048.0, 1.0, 1.0));
+        let mesh = build_convex_mesh(&planes);
+        assert_eq!(mesh.faces.len(), 6, "faces: {:?}", mesh.faces.len());
+        let max_x = mesh.vertices.iter().fold(0.0f32, |m, p| m.max(p.x.abs()));
+        assert!(
+            max_x > 2047.0,
+            "side faces stop at {max_x}, expected reach ±2048"
+        );
+        for p in &mesh.vertices {
+            assert!(p.x.abs() <= 2048.0 + 1e-3, "x outside hull: {}", p.x);
+        }
+    }
+
+    #[test]
+    fn convex_mesh_clips_near_parallel_plane() {
+        // regression (CodeRabbit #4915157390): dot>0.95 filter skipped
+        // (0.96,0.28,0)·p <= 1, leaving vertices that violate it.
+        let mut planes = build_box_planes(Vector3::ONE);
+        planes.push(Plane::new(v(0.96, 0.28, 0.0).normalized(), 1.0));
+        let mesh = build_convex_mesh(&planes);
+        assert!(mesh.faces.len() >= 7, "faces: {}", mesh.faces.len());
+        let cut = Plane::new(v(0.96, 0.28, 0.0).normalized(), 1.0);
+        for p in &mesh.vertices {
+            assert!(
+                cut.distance_to(*p) <= 1e-4,
+                "vertex {p:?} violates cutting plane by {}",
+                cut.distance_to(*p)
+            );
+        }
+    }
+
+    #[test]
+    fn convex_mesh_weld_keeps_thin_hull_corners_distinct() {
+        // regression (CodeRabbit #4915157409): 1e-3 weld merged corners
+        // 5e-4 apart on a (1,1,0.00025) slab → repeated ring indices.
+        let planes = build_box_planes(v(1.0, 1.0, 0.00025));
+        let mesh = build_convex_mesh(&planes);
+        assert_eq!(mesh.faces.len(), 6, "faces: {}", mesh.faces.len());
+        for f in &mesh.faces {
+            assert!(
+                f.indices.len() >= 3,
+                "degenerate ring: {:?}",
+                f.indices
+            );
+            for w in f.indices.windows(2) {
+                assert_ne!(w[0], w[1], "repeated index in ring {:?}", f.indices);
+            }
+            let n = f.indices.len();
+            assert_ne!(f.indices[0], f.indices[n - 1], "closed repeat");
+            // No zero-length edges.
+            for w in f.indices.windows(2) {
+                let a = mesh.vertices[w[0] as usize];
+                let b = mesh.vertices[w[1] as usize];
+                assert!(a.distance_to(b) > 1e-6, "zero-length edge {a:?} {b:?}");
+            }
+        }
     }
 }

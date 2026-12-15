@@ -261,13 +261,13 @@ pub fn rand() -> u32 {
 /// draw divided by `UINT32_MAX` (math_funcs.h:709-714), NOT the instance
 /// 3-draw trick sampler.
 pub fn randd() -> f64 {
-    f64::from(DEFAULT_RAND.with(|r| r.borrow_mut().rand())) / f64::from(u32::MAX)
+    DEFAULT_RAND.with(|r| r.borrow_mut().rand()) as f64 / u32::MAX as f64
 }
 
 /// Godot `Math::randf` — one raw draw divided by `UINT32_MAX`
 /// (math_funcs.h:712-714).
 pub fn randf() -> f32 {
-    f32::from(DEFAULT_RAND.with(|r| r.borrow_mut().rand())) / f32::from(u32::MAX)
+    DEFAULT_RAND.with(|r| r.borrow_mut().rand()) as f32 / u32::MAX as f32
 }
 
 /// Godot `Math::randfn` (f32 primary — crate convention, upstream's

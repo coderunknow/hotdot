@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::aabb::AABB;
 use crate::geometry3d::{MeshData, MeshEdge, MeshFace};
-use crate::math::UNIT_EPSILON;
+use crate::math::{CMP_EPSILON, UNIT_EPSILON};
 use crate::plane::Plane;
 use crate::vector3::Vector3;
 
@@ -144,6 +144,12 @@ impl QuickHull {
                     simplex[2] = i;
                 }
             }
+            // Reject inputs whose points are all collinear: no third
+            // vertex off the seed line (CR #4915157443). `!(x > eps)`
+            // also catches NaN distances from zero-length normals.
+            if !(maxd > CMP_EPSILON) {
+                return None;
+            }
         }
 
         // Fourth vertex: furthest from the simplex plane.
@@ -160,6 +166,11 @@ impl QuickHull {
                     maxd = d;
                     simplex[3] = i;
                 }
+            }
+            // Reject planar inputs: no fourth vertex off the seed plane
+            // would leave repeated vertices in the faces (CR #4915157443).
+            if !(maxd > CMP_EPSILON) {
+                return None;
             }
         }
 
@@ -564,5 +575,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn quick_hull_rejects_non_spanning_simplex() {
+        // regression (CodeRabbit #4915157443): coplanar input must not
+        // produce faces with repeated vertices.
+        let planar = [
+            Vector3::ZERO,
+            Vector3::RIGHT,
+            Vector3::UP,
+            Vector3::new(1.0, 1.0, 0.0),
+        ];
+        assert!(QuickHull::build(&planar).is_none(), "planar input");
+        let collinear = [
+            Vector3::ZERO,
+            Vector3::new(1.0, 0.0, 0.0),
+            Vector3::new(2.0, 0.0, 0.0),
+            Vector3::new(3.0, 0.0, 0.0),
+        ];
+        assert!(QuickHull::build(&collinear).is_none(), "collinear input");
+        // Three non-collinear but coplanar points (CR repro).
+        let tri = [Vector3::ZERO, Vector3::RIGHT, Vector3::UP];
+        assert!(QuickHull::build(&tri).is_none(), "coplanar triangle");
     }
 }
