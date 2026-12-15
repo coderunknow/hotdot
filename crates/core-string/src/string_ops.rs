@@ -34,7 +34,7 @@ impl GString {
         if p_from == 0 && p_chars >= self.length() {
             return self.clone();
         }
-        GString::from_utf32_unchecked(&self.data_slice(p_from, p_from + p_chars))
+        GString::from_utf32_unchecked(self.data_slice(p_from, p_from + p_chars))
     }
 
     /// First `p_len` characters (upstream `left`); negative lengths
@@ -227,9 +227,7 @@ impl GString {
 
     /// Reversed copy (upstream `reverse`).
     pub fn reverse(&self) -> GString {
-        GString::from_utf32_unchecked(
-            &self.data.iter().copied().rev().collect::<Vec<u32>>(),
-        )
+        GString::from_utf32_unchecked(&self.data.iter().copied().rev().collect::<Vec<u32>>())
     }
 
     // ------------------------------------------------------------------
@@ -251,14 +249,22 @@ impl GString {
     /// Upper-cased copy (upstream `to_upper`).
     pub fn to_upper(&self) -> GString {
         GString::from_utf32_unchecked(
-            &self.data.iter().map(|&c| ucaps::find_upper(c)).collect::<Vec<u32>>(),
+            &self
+                .data
+                .iter()
+                .map(|&c| ucaps::find_upper(c))
+                .collect::<Vec<u32>>(),
         )
     }
 
     /// Lower-cased copy (upstream `to_lower`).
     pub fn to_lower(&self) -> GString {
         GString::from_utf32_unchecked(
-            &self.data.iter().map(|&c| ucaps::find_lower(c)).collect::<Vec<u32>>(),
+            &self
+                .data
+                .iter()
+                .map(|&c| ucaps::find_lower(c))
+                .collect::<Vec<u32>>(),
         )
     }
 
@@ -648,8 +654,8 @@ impl GString {
 
     /// Splits into floats by any of `p_splitters` (upstream
     /// `split_floats_mk`).
-    pub fn split_floats_mk(&self, p_splitters: &[GString], p_allow_empty: bool) -> Vec<f32> {
-        let mut ret: Vec<f32> = Vec::new();
+    pub fn split_floats_mk(&self, p_splitters: &[GString], p_allow_empty: bool) -> Vec<f64> {
+        let mut ret: Vec<f64> = Vec::new();
         let len = self.length();
         if len == 0 {
             return ret;
@@ -665,7 +671,7 @@ impl GString {
                 spl_len = p_splitters[idx as usize].length();
             }
             if p_allow_empty || end > from {
-                ret.push(self.substr(from, end - from).to_float() as f32);
+                ret.push(self.substr(from, end - from).to_float());
             }
             if end == len {
                 break;
@@ -807,7 +813,7 @@ impl GString {
 
     /// Wildcard match (`*`/`?`) case-sensitively (upstream `match`).
     /// Note: `?` never matches `.` (upstream quirk).
-    pub fn match(&self, p_wildcard: &GString) -> bool {
+    pub fn r#match(&self, p_wildcard: &GString) -> bool {
         if p_wildcard.is_empty() || self.is_empty() {
             return false;
         }
@@ -919,7 +925,11 @@ impl GString {
             return GString::from_str("nan");
         }
         if p_num.is_infinite() {
-            return GString::from_str(if p_num.is_sign_negative() { "-inf" } else { "inf" });
+            return GString::from_str(if p_num.is_sign_negative() {
+                "-inf"
+            } else {
+                "inf"
+            });
         }
         let mut decimals = p_decimals;
         if decimals < 0 {
@@ -936,7 +946,7 @@ impl GString {
         // and `%lf` (6 decimals) when the magnitude-scaled default
         // went negative (huge magnitudes).
         let s = if decimals < 0 {
-            format!("{:.6}", p_num)
+            format!("{p_num:.6}")
         } else {
             format!("{:.*}", decimals as usize, p_num)
         };
@@ -1117,8 +1127,6 @@ impl GString {
         let mut sign: i64 = 1;
         if !data.is_empty() && data[0] == b'-' as u32 {
             sign = -1;
-            i = 1;
-        } else if !data.is_empty() && data[0] == b'+' as u32 {
             i = 1;
         }
         if i + 1 < data.len()
@@ -1368,7 +1376,7 @@ impl GString {
             end = 1;
         }
 
-        let mut rs;
+        let rs;
         let mut base = GString::default();
         if end != 0 {
             rs = self.substr(end, -1);
@@ -1376,7 +1384,9 @@ impl GString {
         } else {
             rs = self.clone();
         }
-        let sep = rs.rfind_char(b'/' as u32, -1).max(rs.rfind_char(b'\\' as u32, -1));
+        let sep = rs
+            .rfind_char(b'/' as u32, -1)
+            .max(rs.rfind_char(b'\\' as u32, -1));
         if sep == -1 {
             return base;
         }
@@ -1421,8 +1431,7 @@ impl GString {
     /// True for `//` or `\\` shares (upstream
     /// `is_network_share_path`).
     pub fn is_network_share_path(&self) -> bool {
-        self.begins_with(&GString::from_str("//"))
-            || self.begins_with(&GString::from_str("\\\\"))
+        self.begins_with(&GString::from_str("//")) || self.begins_with(&GString::from_str("\\\\"))
     }
 
     /// Extension after the last `.` of the file part (upstream
@@ -1465,7 +1474,6 @@ impl GString {
     pub fn has_extension(&self, p_ext: &GString) -> bool {
         self.get_extension().to_lower() == p_ext.to_lower()
     }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -1516,12 +1524,14 @@ fn wildcard_match(p_pattern: &[u32], p_string: &[u32], p_case_sensitive: bool) -
     let first = p_pattern.first().copied();
     match first {
         None => p_string.is_empty(),
-        Some(b'*') => {
+        Some(0x2A) => {
+            // '*'
             wildcard_match(&p_pattern[1..], p_string, p_case_sensitive)
                 || (!p_string.is_empty()
                     && wildcard_match(p_pattern, &p_string[1..], p_case_sensitive))
         }
-        Some(b'?') => {
+        Some(0x3F) => {
+            // '?'
             !p_string.is_empty()
                 && p_string[0] != b'.' as u32
                 && wildcard_match(&p_pattern[1..], &p_string[1..], p_case_sensitive)
@@ -1552,13 +1562,14 @@ fn to_int_upstream(data: &[u32]) -> i64 {
             if digits > 18 {
                 let overflow = integer > i64::MAX as u64 / 10
                     || (integer == i64::MAX as u64 / 10
-                        && ((positive && c > b'7' as u32)
-                            || (!positive && c > b'8' as u32)));
+                        && ((positive && c > b'7' as u32) || (!positive && c > b'8' as u32)));
                 if overflow {
                     return if positive { i64::MAX } else { i64::MIN };
                 }
             }
-            integer = integer.wrapping_mul(10).wrapping_add((c - b'0' as u32) as u64);
+            integer = integer
+                .wrapping_mul(10)
+                .wrapping_add((c - b'0' as u32) as u64);
             digits += 1;
         } else if integer == 0 && c == b'-' as u32 {
             positive = !positive;
@@ -1574,8 +1585,7 @@ fn to_int_upstream(data: &[u32]) -> i64 {
 /// Case-insensitive code-unit slice equality via the `ucaps` upper
 /// mapping (used by `replacen`).
 fn upper_eq_slice(a: &[u32], b: &[u32]) -> bool {
-    a.len() == b.len()
-        && (0..a.len()).all(|k| ucaps::find_upper(a[k]) == ucaps::find_upper(b[k]))
+    a.len() == b.len() && (0..a.len()).all(|k| ucaps::find_upper(a[k]) == ucaps::find_upper(b[k]))
 }
 
 /// Upstream trailing-zero stripping for `String::num` (keeps one
@@ -1652,7 +1662,7 @@ fn built_in_strtod(data: &[u32]) -> f64 {
             i = save;
         }
     }
-    let text: String = data[..i]
+    let text: String = data[start..i]
         .iter()
         .map(|&c| char::from_u32(c).unwrap_or('\0'))
         .collect();

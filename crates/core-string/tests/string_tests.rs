@@ -45,13 +45,13 @@ fn utf8_roundtrip() {
     let expected = GString::from_utf32_unchecked(&u32str);
 
     let mut parsed = GString::default();
-    let err = parsed.append_utf8(&expected.to_utf8().as_bytes()[..]);
-    assert_eq!(err, Ok(core_string::Error::Ok));
+    let err = parsed.append_utf8(expected.to_utf8().as_bytes());
+    assert_eq!(err, Ok(()));
     assert_eq!(parsed, expected);
 
     parsed.clear();
     let err = parsed.append_utf8(&u8str[..]);
-    assert_eq!(err, Ok(core_string::Error::Ok));
+    assert_eq!(err, Ok(()));
     assert_eq!(parsed, expected);
 
     // String::utf8(cs) round trip.
@@ -68,7 +68,7 @@ fn utf16_roundtrip() {
 
     let mut parsed = GString::default();
     let err = parsed.append_utf16(&u16str[..8], true);
-    assert_eq!(err, Ok(core_string::Error::Ok));
+    assert_eq!(err, Ok(()));
     assert_eq!(parsed, expected);
 
     assert_eq!(GString::utf16(&u16str[..8]), parsed);
@@ -83,7 +83,7 @@ fn utf8_with_bom() {
     ];
     let mut s = GString::default();
     let err = s.append_utf8(&u8str[..]);
-    assert_eq!(err, Ok(core_string::Error::Ok));
+    assert_eq!(err, Ok(()));
     assert_eq!(s, GString::from_utf32_unchecked(&u32str));
     assert_eq!(GString::utf8(&u8str[..]), s);
 }
@@ -101,12 +101,12 @@ fn utf16_with_bom() {
 
     let mut s = GString::default();
     let err = s.append_utf16(&u16str, true);
-    assert_eq!(err, Ok(core_string::Error::Ok));
+    assert_eq!(err, Ok(()));
     assert_eq!(s, expected);
 
     s.clear();
     let err = s.append_utf16(&u16str_swap, true);
-    assert_eq!(err, Ok(core_string::Error::Ok));
+    assert_eq!(err, Ok(()));
     assert_eq!(s, expected);
 
     assert_eq!(GString::utf16(&u16str), s);
@@ -116,7 +116,7 @@ fn utf16_with_bom() {
 #[test]
 fn invalid_utf8_non_shortest_form() {
     // Unicode standard 3.9 Table 3.8.
-    let u8str: [u8; 8] = [0xC0, 0xAF, 0xE0, 0x80, 0xBF, 0xF0, 0x81, 0x82];
+    let u8str: [u8; 9] = [0xC0, 0xAF, 0xE0, 0x80, 0xBF, 0xF0, 0x81, 0x82, 0x41];
     let tail: [u32; 1] = [0x41];
     let u32str: [u32; 9] = [
         0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0x41,
@@ -133,7 +133,7 @@ fn invalid_utf8_non_shortest_form() {
 #[test]
 fn invalid_utf8_ill_formed_surrogates() {
     // Unicode standard 3.9 Table 3.9.
-    let u8str: [u8; 8] = [0xED, 0xA0, 0x80, 0xED, 0xBF, 0xBF, 0xED, 0xAF];
+    let u8str: [u8; 9] = [0xED, 0xA0, 0x80, 0xED, 0xBF, 0xBF, 0xED, 0xAF, 0x41];
     let tail: [u32; 1] = [0x41];
     let u32str: [u32; 9] = [
         0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0xFFFD, 0x41,
@@ -199,7 +199,7 @@ fn ascii_test() {
 fn comparisons_equal() {
     let s = g("Test Compare");
     assert!(s == g("Test Compare"));
-    assert!(!(GString::default() == g("Test Compare")));
+    assert!(GString::default() != g("Test Compare"));
     assert!(GString::default() == GString::default());
 }
 
@@ -215,8 +215,8 @@ fn comparisons_not_equal() {
 fn comparisons_operator_less() {
     let s = g("Bees");
     assert!(s < g("Elephant"));
-    assert!(!(s < g("Amber")));
-    assert!(!(s < g("Beatrix")));
+    assert!(s >= g("Amber"));
+    assert!(s >= g("Beatrix"));
 }
 
 #[test]
@@ -434,10 +434,7 @@ fn find_and_replace() {
         s.replace_first(&g("y"), &g("Y")),
         g("HappY Birthday, Anna!")
     );
-    assert_eq!(
-        s.replacen(&g("Y"), &g("Y")),
-        g("HappY BirthdaY, Anna!")
-    );
+    assert_eq!(s.replacen(&g("Y"), &g("Y")), g("HappY BirthdaY, Anna!"));
 }
 
 #[test]
@@ -452,24 +449,15 @@ fn replace_char_test() {
 #[test]
 fn replace_chars_test() {
     let s = g("Banana");
-    assert_eq!(
-        s.replace_chars(&g("Bn"), 'x' as u32),
-        g("xaxaxa")
-    );
-    assert_eq!(
-        s.replace_chars(&g("Bn"), 'x' as u32),
-        g("xaxaxa")
-    );
+    assert_eq!(s.replace_chars(&g("Bn"), 'x' as u32), g("xaxaxa"));
+    assert_eq!(s.replace_chars(&g("Bn"), 'x' as u32), g("xaxaxa"));
     assert_eq!(
         s.replace_chars(&GString::default(), 'x' as u32),
         g("Banana")
     );
     assert_eq!(s.replace_chars(&g(""), 'x' as u32), g("Banana"));
     // NUL replacement returns the original (upstream ERR_FAIL).
-    assert_eq!(
-        s.replace_chars(&g("Bn"), 0),
-        g("Banana")
-    );
+    assert_eq!(s.replace_chars(&g("Bn"), 0), g("Banana"));
 }
 
 #[test]
@@ -523,6 +511,9 @@ fn remove_chars_test() {
 // ---------------------------------------------------------------------------
 
 #[test]
+// Golden upstream literals: deliberate non-constant PI-like values
+// and over-precise decimal spellings (same rounded f64 as upstream).
+#[allow(clippy::approx_constant, clippy::excessive_precision)]
 fn number_to_string() {
     // The method takes double, so always add zeros.
     assert_eq!(GString::num(0.0, -1), g("0.0"));
@@ -547,8 +538,14 @@ fn number_to_string() {
     assert_eq!(GString::num_uint64(4294967295, 10, false), g("4294967295"));
     assert_eq!(GString::num_uint64(0xF141593, 16, false), g("f141593"));
     assert_eq!(GString::num_uint64(0xF141593, 16, true), g("F141593"));
-    assert_eq!(GString::num_uint64(4294967295, 1, false), GString::default());
-    assert_eq!(GString::num_uint64(4294967295, 37, false), GString::default());
+    assert_eq!(
+        GString::num_uint64(4294967295, 1, false),
+        GString::default()
+    );
+    assert_eq!(
+        GString::num_uint64(4294967295, 37, false),
+        GString::default()
+    );
 
     // num_real (f64 path).
     assert_eq!(GString::num_real(1.0, true), g("1.0"));
@@ -562,7 +559,10 @@ fn number_to_string() {
     assert_eq!(GString::num_real(3.141, true), g("3.141"));
     assert_eq!(GString::num_real(123.456789, true), g("123.456789"));
     assert_eq!(GString::num_real(-123.456789, true), g("-123.456789"));
-    assert_eq!(GString::num_real(std::f64::consts::PI, true), g("3.14159265358979"));
+    assert_eq!(
+        GString::num_real(std::f64::consts::PI, true),
+        g("3.14159265358979")
+    );
     // Prints more digits of a 32-bit float when real_t = double.
     assert_eq!(
         GString::num_real(3.1415f32 as f64, true),
@@ -590,10 +590,7 @@ fn number_to_string() {
         GString::num(0.0000000000012345432123454321, -1),
         g("0.00000000000123")
     );
-    assert_eq!(
-        GString::num(0.0000000000012345432123454321, 3),
-        g("0.0")
-    );
+    assert_eq!(GString::num(0.0000000000012345432123454321, 3), g("0.0"));
 
     // When relevant (remainder > 0.5) the last digit rounds up.
     assert_eq!(
@@ -724,14 +721,8 @@ fn hex_to_integer() {
     }
 
     // Overflow saturates.
-    assert_eq!(
-        g("0xFFFFFFFFFFFFFFFFFFFFFFF").hex_to_int(),
-        i64::MAX
-    );
-    assert_eq!(
-        g("-0xFFFFFFFFFFFFFFFFFFFFFFF").hex_to_int(),
-        i64::MIN
-    );
+    assert_eq!(g("0xFFFFFFFFFFFFFFFFFFFFFFF").hex_to_int(), i64::MAX);
+    assert_eq!(g("-0xFFFFFFFFFFFFFFFFFFFFFFF").hex_to_int(), i64::MIN);
 }
 
 #[test]
@@ -749,19 +740,7 @@ fn bin_to_integer() {
         "0b0111111111111111111111111111111111111111111111111111111111111111",
         "0B1010",
     ];
-    let num: [i64; 11] = [
-        0,
-        0,
-        0,
-        1,
-        0,
-        1,
-        10,
-        -3,
-        -10,
-        0x7FFF_FFFF_FFFF_FFFF,
-        10,
-    ];
+    let num: [i64; 11] = [0, 0, 0, 1, 0, 1, 10, -3, -10, 0x7FFF_FFFF_FFFF_FFFF, 10];
     for (i, n) in nums.iter().enumerate() {
         assert_eq!(g(n).bin_to_int(), num[i], "case {i}");
     }
@@ -836,10 +815,7 @@ fn string_to_float() {
     ];
     for (i, n) in nums.iter().enumerate() {
         let got = g(n).to_float();
-        assert!(
-            (got - num[i]).abs() <= 0.00001,
-            "case {i}: {n} got {got}"
-        );
+        assert!((got - num[i]).abs() <= 0.00001, "case {i}: {n} got {got}");
     }
 
     // Invalid float strings return 0.
@@ -1052,9 +1028,9 @@ fn is_lowercase_test() {
 
 #[test]
 fn match_test() {
-    assert!(g("img1.png").match(&g("*.png")));
-    assert!(!g("img1.jpeg").match(&g("*.png")));
-    assert!(!g("img1.Png").match(&g("*.png")));
+    assert!(g("img1.png").r#match(&g("*.png")));
+    assert!(!g("img1.jpeg").r#match(&g("*.png")));
+    assert!(!g("img1.Png").r#match(&g("*.png")));
     assert!(g("img1.Png").matchn(&g("*.png")));
 }
 

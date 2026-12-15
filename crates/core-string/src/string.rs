@@ -97,6 +97,9 @@ impl GString {
     /// Builds a string from a Rust `&str` (always valid UTF-8; maps
     /// one `char` → one `char32_t`, matching upstream latin1/utf8
     /// paths for ASCII and the UTF-8 decoder for the rest).
+    // Mirrors Godot's static `String::from`; not `FromStr` because
+    // that trait returns `Result` while this is an infallible ctor.
+    #[allow(clippy::should_implement_trait)]
     pub fn from_str(s: &str) -> GString {
         GString {
             data: s.chars().map(|c| c as u32).collect(),
@@ -254,10 +257,7 @@ impl GString {
                     let c2 = bytes[i + 1];
                     if c2 & 0b1100_0000 == 0b1000_0000 {
                         unicode = (((c & 0b0001_1111) as u32) << 6) | ((c2 & 0b0011_1111) as u32);
-                        if unicode < 0x80 {
-                            unicode = REPLACEMENT_CHAR;
-                            result = Err(Error::InvalidData);
-                        } else if unicode > 0x7FF {
+                        if !(0x80..=0x7FF).contains(&unicode) {
                             unicode = REPLACEMENT_CHAR;
                             result = Err(Error::InvalidData);
                         } else {
@@ -279,10 +279,7 @@ impl GString {
                     unicode = (((c & 0b0000_1111) as u32) << 12)
                         | (((c2 & 0b0011_1111) as u32) << 6)
                         | ((c3 & 0b0011_1111) as u32);
-                    if unicode < 0x800 {
-                        unicode = REPLACEMENT_CHAR;
-                        result = Err(Error::InvalidData);
-                    } else if unicode > 0xFFFF {
+                    if !(0x800..=0xFFFF).contains(&unicode) {
                         unicode = REPLACEMENT_CHAR;
                         result = Err(Error::InvalidData);
                     } else {
@@ -313,10 +310,7 @@ impl GString {
                         | (((c2 & 0b0011_1111) as u32) << 12)
                         | (((c3 & 0b0011_1111) as u32) << 6)
                         | ((c4 & 0b0011_1111) as u32);
-                    if unicode < 0x10000 {
-                        unicode = REPLACEMENT_CHAR;
-                        result = Err(Error::InvalidData);
-                    } else if unicode > 0x10FFFF {
+                    if !(0x10000..=0x10FFFF).contains(&unicode) {
                         unicode = REPLACEMENT_CHAR;
                         result = Err(Error::InvalidData);
                     } else {
@@ -688,7 +682,7 @@ impl GString {
     pub fn find_char(&self, p_char: u32, p_from: i64) -> i64 {
         let mut from = p_from;
         if from < 0 {
-            from = self.length() + from;
+            from += self.length();
         }
         if from < 0 || from >= self.length() {
             return -1;
@@ -745,7 +739,7 @@ impl GString {
     pub fn rfind_char(&self, p_char: u32, p_from: i64) -> i64 {
         let mut from = p_from;
         if from < 0 {
-            from = self.length() + from;
+            from += self.length();
         }
         if from < 0 || from >= self.length() {
             return -1;
@@ -781,7 +775,7 @@ impl GString {
 
     /// First index matching any key (upstream `findmk`); the matched
     /// key index is returned through `r_key` when provided.
-    pub fn findmk(&self, p_keys: &[GString], p_from: i64, r_key: Option<&mut i64>) -> i64 {
+    pub fn findmk(&self, p_keys: &[GString], p_from: i64, mut r_key: Option<&mut i64>) -> i64 {
         if p_from < 0 || p_keys.is_empty() || self.is_empty() {
             return -1;
         }
@@ -914,7 +908,11 @@ impl From<&str> for GString {
 impl std::fmt::Display for GString {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for &c in &self.data {
-            write!(f, "{}", char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER))?;
+            write!(
+                f,
+                "{}",
+                char::from_u32(c).unwrap_or(char::REPLACEMENT_CHARACTER)
+            )?;
         }
         Ok(())
     }

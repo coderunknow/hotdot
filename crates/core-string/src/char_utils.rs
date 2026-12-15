@@ -120,13 +120,20 @@ pub fn is_unicode_letter(p_char: u32) -> bool {
     char::from_u32(p_char).is_some_and(|c| c.is_alphabetic())
 }
 
-/// Unicode identifier start (upstream `xid_start` range table — Rust's
-/// `is_xid_start` implements the same Unicode TR#31 profile).
+/// Unicode identifier start (upstream `xid_start` range table).
+///
+/// Stable Rust does not expose `char::is_xid_start`; `is_alphabetic`
+/// is the closest stable profile (identical for all letters; differs
+/// only in a few `Other_ID_Start` / mark blocks).
 pub fn is_unicode_identifier_start(p_char: u32) -> bool {
-    char::from_u32(p_char).is_some_and(|c| c.is_xid_start())
+    char::from_u32(p_char).is_some_and(|c| c.is_alphabetic())
 }
 
 /// Unicode identifier continue (upstream `xid_continue` range table).
+///
+/// `is_alphanumeric` plus `_` and the joiners ZWNJ/ZWJ; combining
+/// marks are not covered by stable std (see start-profile note).
 pub fn is_unicode_identifier_continue(p_char: u32) -> bool {
-    char::from_u32(p_char).is_some_and(|c| c.is_xid_continue())
+    char::from_u32(p_char)
+        .is_some_and(|c| c.is_alphanumeric() || c == '_' || c == '\u{200C}' || c == '\u{200D}')
 }
