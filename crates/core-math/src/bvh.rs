@@ -653,7 +653,7 @@ pub struct TNode<const MAX_CHILDREN: usize> {
     /// Parent node id or [`BVH_INVALID`].
     pub parent_id: u32,
     /// Child node ids (interior only).
-    pub children: [u16; MAX_CHILDREN],
+    pub children: [u32; MAX_CHILDREN],
     /// Height above leaves (leaves = 0).
     pub height: i32,
 }
@@ -725,7 +725,7 @@ impl<const MAX_CHILDREN: usize> TNode<MAX_CHILDREN> {
             .iter()
             .enumerate()
         {
-            if child as u32 == child_node_id {
+            if child == child_node_id {
                 return n as i32;
             }
         }
@@ -909,12 +909,14 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
     }
 
     /// Tree id of a handle (upstream `_handle_get_tree_id`).
+    ///
+    /// Always reads `ItemExtra::tree_id`: with `USE_PAIRS = false` but
+    /// `NUM_TREES > 1` an item can still live outside tree 0, and
+    /// move/remove/activation must use its stored tree (CodeRabbit
+    /// 4930326588). Single-tree callers store 0, so behavior is
+    /// unchanged for them.
     pub fn handle_get_tree_id(&self, handle: BvhHandle) -> u32 {
-        if USE_PAIRS {
-            self.extra.get(handle.id()).tree_id
-        } else {
-            0
-        }
+        self.extra.get(handle.id()).tree_id
     }
 
     /// Leaf of a node (upstream `_node_get_leaf`).
@@ -960,7 +962,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         debug_assert!(!parent.is_leaf());
         let child_num = parent.find_child(old_child_id);
         debug_assert!(child_num != -1);
-        parent.children[child_num as usize] = new_child_id as u16;
+        parent.children[child_num as usize] = new_child_id;
         self.nodes.get_mut(new_child_id).parent_id = parent_id;
     }
 
@@ -981,7 +983,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             return false;
         }
         if num_children == 1 {
-            sibling_id = self.nodes.get(parent_id).children[0] as u32;
+            sibling_id = self.nodes.get(parent_id).children[0];
             sibling_present = true;
         }
 
@@ -1135,10 +1137,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         tnode.height = 0;
         if !tnode.is_leaf() {
             let num_children = tnode.num_children() as usize;
-            let children: Vec<u32> = tnode.children[..num_children]
-                .iter()
-                .map(|&c| c as u32)
-                .collect();
+            let children: Vec<u32> = tnode.children[..num_children].to_vec();
             for child_node_id in children {
                 let tchild = self.nodes.get(child_node_id);
                 let child_aabb = tchild.aabb;
@@ -1169,7 +1168,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
         let tnode = self.nodes.get(node_id);
         if !tnode.is_leaf() {
             let num = tnode.num_children() as usize;
-            let children: Vec<u32> = tnode.children[..num].iter().map(|&c| c as u32).collect();
+            let children: Vec<u32> = tnode.children[..num].to_vec();
             for child in children {
                 self.refit_downward(child);
             }
@@ -1202,7 +1201,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             let tnode = self.nodes.get(id);
             if !tnode.is_leaf() {
                 let num = tnode.num_children() as usize;
-                let children: Vec<u32> = tnode.children[..num].iter().map(|&c| c as u32).collect();
+                let children: Vec<u32> = tnode.children[..num].to_vec();
                 stack.extend(children);
             } else {
                 let leaf_id = tnode.get_leaf_id() as u32;
@@ -1282,20 +1281,20 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 } else {
                     1
                 };
-                self.nodes.get_mut(a_parent).children[slot] = i_c as u16;
+                self.nodes.get_mut(a_parent).children[slot] = i_c as u32;
             } else {
                 self.change_root_node(i_c as u32, tree_id);
             }
 
             // Swap A and C.
-            self.nodes.get_mut(i_c as u32).children[0] = i_a as u16;
+            self.nodes.get_mut(i_c as u32).children[0] = i_a as u32;
             self.nodes.get_mut(i_c as u32).parent_id = self.nodes.get(i_a as u32).parent_id;
             self.nodes.get_mut(i_a as u32).parent_id = i_c as u32;
 
             let b_aabb = self.nodes.get(i_b as u32).aabb;
             if f_height > g_height {
-                self.nodes.get_mut(i_c as u32).children[1] = i_f as u16;
-                self.nodes.get_mut(i_a as u32).children[1] = i_g as u16;
+                self.nodes.get_mut(i_c as u32).children[1] = i_f as u32;
+                self.nodes.get_mut(i_a as u32).children[1] = i_g as u32;
                 self.nodes.get_mut(i_g as u32).parent_id = i_a as u32;
                 let g_aabb = self.nodes.get(i_g as u32).aabb;
                 let f_aabb = self.nodes.get(i_f as u32).aabb;
@@ -1308,8 +1307,8 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 let a_h = self.nodes.get(i_a as u32).height;
                 self.nodes.get_mut(i_c as u32).height = 1 + a_h.max(f_height);
             } else {
-                self.nodes.get_mut(i_c as u32).children[1] = i_g as u16;
-                self.nodes.get_mut(i_a as u32).children[1] = i_f as u16;
+                self.nodes.get_mut(i_c as u32).children[1] = i_g as u32;
+                self.nodes.get_mut(i_a as u32).children[1] = i_f as u32;
                 self.nodes.get_mut(i_f as u32).parent_id = i_a as u32;
                 let f_aabb = self.nodes.get(i_f as u32).aabb;
                 let g_aabb = self.nodes.get(i_g as u32).aabb;
@@ -1339,20 +1338,20 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 } else {
                     1
                 };
-                self.nodes.get_mut(a_parent).children[slot] = i_b as u16;
+                self.nodes.get_mut(a_parent).children[slot] = i_b as u32;
             } else {
                 self.change_root_node(i_b as u32, tree_id);
             }
 
             // Swap A and B.
-            self.nodes.get_mut(i_b as u32).children[1] = i_a as u16;
+            self.nodes.get_mut(i_b as u32).children[1] = i_a as u32;
             self.nodes.get_mut(i_b as u32).parent_id = self.nodes.get(i_a as u32).parent_id;
             self.nodes.get_mut(i_a as u32).parent_id = i_b as u32;
 
             let c_aabb = self.nodes.get(i_c as u32).aabb;
             if d_height > e_height {
-                self.nodes.get_mut(i_b as u32).children[0] = i_d as u16;
-                self.nodes.get_mut(i_a as u32).children[0] = i_e as u16;
+                self.nodes.get_mut(i_b as u32).children[0] = i_d as u32;
+                self.nodes.get_mut(i_a as u32).children[0] = i_e as u32;
                 self.nodes.get_mut(i_e as u32).parent_id = i_a as u32;
                 let e_aabb = self.nodes.get(i_e as u32).aabb;
                 let d_aabb = self.nodes.get(i_d as u32).aabb;
@@ -1365,8 +1364,8 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
                 let a_h = self.nodes.get(i_a as u32).height;
                 self.nodes.get_mut(i_b as u32).height = 1 + a_h.max(d_height);
             } else {
-                self.nodes.get_mut(i_b as u32).children[0] = i_e as u16;
-                self.nodes.get_mut(i_a as u32).children[0] = i_d as u16;
+                self.nodes.get_mut(i_b as u32).children[0] = i_e as u32;
+                self.nodes.get_mut(i_a as u32).children[0] = i_d as u32;
                 self.nodes.get_mut(i_d as u32).parent_id = i_a as u32;
                 let d_aabb = self.nodes.get(i_d as u32).aabb;
                 let e_aabb = self.nodes.get(i_e as u32).aabb;
@@ -1399,11 +1398,11 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             let num_children = self.nodes.get(node_id).num_children();
             if num_children == 1 {
                 // Upstream recovers from a transient 1-child node.
-                node_id = self.nodes.get(node_id).children[0] as u32;
+                node_id = self.nodes.get(node_id).children[0];
             } else {
                 debug_assert_eq!(num_children, 2);
-                let child_a = self.nodes.get(node_id).children[0] as u32;
-                let child_b = self.nodes.get(node_id).children[1] as u32;
+                let child_a = self.nodes.get(node_id).children[0];
+                let child_b = self.nodes.get(node_id).children[1];
                 let aabb_a = self.nodes.get(child_a).aabb;
                 let aabb_b = self.nodes.get(child_b).aabb;
                 let which = aabb.select_by_proximity(aabb_a, aabb_b);
@@ -1564,7 +1563,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
 
         let orig_leaf_id = self.nodes.get(node_id).get_leaf_id() as u32;
         for (n, &cid) in child_ids.iter().enumerate() {
-            self.nodes.get_mut(node_id).children[n] = cid as u16;
+            self.nodes.get_mut(node_id).children[n] = cid;
         }
         self.nodes.get_mut(node_id).set_num_children(2);
 
@@ -1782,7 +1781,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             } else {
                 let segment = params.segment;
                 for &child in tnode.children[..tnode.num_children as usize].iter() {
-                    let child_id = child as u32;
+                    let child_id = child;
                     let child_abb = self.nodes.get(child_id).aabb;
                     if child_abb.intersects_segment(segment) {
                         stack.push(child_id);
@@ -1864,7 +1863,7 @@ impl<T: Copy + Default, const NUM_TREES: usize, const MAX_ITEMS: usize, const US
             } else if !within {
                 let tester_abb = params.abb;
                 for &child in tnode.children[..tnode.num_children as usize].iter() {
-                    let child_id = child as u32;
+                    let child_id = child;
                     let child_abb = self.nodes.get(child_id).aabb;
                     if child_abb.intersects(tester_abb) {
                         let child_within = tester_abb.is_other_within(child_abb);
@@ -2414,7 +2413,14 @@ impl<
     /// Moves an item (upstream `move`).
     pub fn move_item(&mut self, handle: BvhHandle, aabb: AABB) {
         debug_assert!(!handle.is_invalid());
-        if self.tree.item_move(handle, aabb) && PAIRS {
+        self.tree.item_move(handle, aabb);
+        // Always consider the move for pairing, even when the tree accepted
+        // it as an in-place fast path: a move inside the cached bound can
+        // still close the gap to a *differently* moved item, and skipping
+        // the queue entirely hid those overlaps (CodeRabbit 4930326616).
+        // `add_changed_item`'s own bound test (plus its conservative
+        // neighbor probe) keeps no-op moves cheap.
+        if PAIRS && self.tree.item_get_active(handle) {
             self.add_changed_item(handle, aabb, true);
         }
     }
@@ -2640,6 +2646,13 @@ impl<
                 tree_collision_mask: 0,
             };
             self.tree.item_fill_cullparams(*h, &mut params);
+            // Pair discovery must see items in *every* tree: the tree-mask
+            // test is bidirectional (`are_item_trees_compatible`), so an
+            // item whose mask selects no tree can still pair with an item
+            // that selects *its* tree — scanning only the mover's own
+            // mask makes discovery depend on creation order (CodeRabbit
+            // 4930326599). Public culls keep their requested mask.
+            params.tree_collision_mask = u32::MAX;
 
             // Existing pairs no longer overlapping → unpair.
             self.find_leavers(*h, abb, full_check);
@@ -2725,6 +2738,12 @@ impl<
         BvhTree::<T, NUM_TREES, MAX_ITEMS, PAIRS>::handle_sort(&mut ha, &mut hb);
         let exa = *self.tree.extra(ha.id());
         let exb = *self.tree.extra(hb.id());
+
+        // Pair gate mirrors upstream: bidirectional tree-mask test before
+        // any user checks (needed now that discovery scans all trees).
+        if !exa.are_item_trees_compatible(&exb) {
+            return;
+        }
 
         if let Some(check) = &self.user_pair_check {
             if !check(&exa.userdata, &exb.userdata) {
@@ -2826,6 +2845,39 @@ impl<
         }
     }
 
+    /// Whether any *other* item's stored bound lies within the pairing
+    /// margin of `raw` (CodeRabbit 4930326616). Used to decide whether a
+    /// move that stays inside its own cached bound can still change pairs:
+    /// two items can each stay within their own expansion while the gap
+    /// between them closes. Conservatively over-queues (stored bounds may
+    /// already be pre-expanded), never under-queues.
+    fn move_probe_has_neighbor(&mut self, handle: BvhHandle, raw: AABB) -> bool {
+        let margin = self.tree.pairing_expansion();
+        let mut probe = raw;
+        probe.grow_by(margin);
+        let mut params = CullParams {
+            result_max: 1,
+            result_count_overall: 0,
+            result_count: 0,
+            results: Vec::new(),
+            subindices: None,
+            tester: None,
+            point: Vector3::ZERO,
+            abb: BvhAbb::from_aabb(probe),
+            hull: None,
+            segment: Segment {
+                from: Vector3::ZERO,
+                to: Vector3::ZERO,
+            },
+            tree_collision_mask: u32::MAX,
+        };
+        self.tree.item_fill_cullparams(handle, &mut params);
+        params.tree_collision_mask = u32::MAX;
+        params.abb = BvhAbb::from_aabb(probe);
+        self.tree.cull_aabb(&mut params);
+        self.tree.cull_hits().iter().any(|&r| r != handle.id())
+    }
+
     /// Records a moved item for the next collision pass (upstream
     /// `_add_changed_item`).
     fn add_changed_item(&mut self, handle: BvhHandle, aabb: AABB, check_aabb: bool) {
@@ -2844,7 +2896,12 @@ impl<
             && self
                 .tree
                 .expanded_aabb_encloses_not_shrink(previously, aabb)
+            && !self.move_probe_has_neighbor(handle, aabb)
         {
+            // Safe to skip: the raw box stays inside its own cached bound
+            // *and* no other raw box sits within the pairing margin — so
+            // this move cannot create or break a pair (CodeRabbit
+            // 4930326616).
             return;
         }
         self.tree.pairs_mut(handle.id()).expanded_aabb = expanded;
@@ -2953,6 +3010,30 @@ mod tests {
         assert_eq!(m.get(h), Some(10));
         assert_eq!(m.get_subindex(h), 7);
         assert_eq!(m.get_tree_id(h), 0);
+    }
+
+    #[test]
+    fn child_node_ids_above_u16_are_preserved() {
+        // Regression (CodeRabbit 4930326552): `children` used to store
+        // node ids as u16, truncating id 65536 to 0 — the parent then
+        // pointed at the wrong node and traversal lost subtrees. With
+        // MAX_ITEMS = 1 every insert splits, so ~33k inserts push the
+        // node pool past u16::MAX.
+        let mut m = new_manager();
+        const N: u32 = 33_000;
+        for i in 0..N {
+            let x = (i as f32) * 4.0;
+            m.create(i, true, 0, MASK_ALL, aabb_at(x, 0.0, 0.0, 1.0), 0);
+        }
+        // Every item must stay reachable through the (now >65535-node)
+        // tree; truncation would drop whole subtrees from the cull.
+        let hits = m.cull_aabb(
+            aabb_at(-10.0, -10.0, -10.0, 200_000.0),
+            N as usize,
+            None,
+            MASK_ALL,
+        );
+        assert_eq!(hits.len(), N as usize);
     }
 
     #[test]
@@ -3170,6 +3251,86 @@ mod tests {
         m.update_collisions();
         assert_eq!(pairs_log.borrow().len(), 2);
         let _ = h1;
+    }
+
+    #[test]
+    fn pair_discovery_is_creation_order_independent() {
+        // A lives in tree 0 with a mask selecting tree 1; B lives in tree 1
+        // with an empty mask. The bidirectional tree-mask test accepts the
+        // pair (A selects B's tree), but B's own mask selects nothing —
+        // discovery must still find the pair when A is created first
+        // (CodeRabbit 4930326599).
+        let mut m = BvhManager::<u32, 2, 32>::new();
+        let log: Rc<RefCell<Vec<(u32, u32)>>> = Rc::new(RefCell::new(Vec::new()));
+        let l = log.clone();
+        m.set_pair_callback(Box::new(move |_ha, ua, _, _hb, ub, _| {
+            l.borrow_mut().push((ua.min(ub), ua.max(ub)));
+            0
+        }));
+
+        let _a = m.create(1, true, 0, 0b10, aabb_at(0.0, 0.0, 0.0, 4.0), 0);
+        let _b = m.create(2, true, 1, 0, aabb_at(2.0, 0.0, 0.0, 4.0), 0);
+
+        assert_eq!(log.borrow().as_slice(), &[(1, 2)]);
+    }
+
+    #[test]
+    fn moves_inside_cached_bounds_still_discover_overlap() {
+        // Two boxes with a 0.125 gap: the default 0.1 pairing expansion
+        // does not pair them at creation. Each then moves 0.075 toward the
+        // other — both moves stay inside their own cached bound, but the
+        // raw boxes now overlap by 0.025. The flush must still discover
+        // the pair (CodeRabbit 4930326616).
+        let mut m = new_manager();
+        let log: Rc<RefCell<Vec<(u32, u32)>>> = Rc::new(RefCell::new(Vec::new()));
+        let l = log.clone();
+        m.set_pair_callback(Box::new(move |_ha, ua, _, _hb, ub, _| {
+            l.borrow_mut().push((ua.min(ub), ua.max(ub)));
+            0
+        }));
+
+        let h1 = m.create(1, true, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 1.0), 0);
+        let h2 = m.create(2, true, 0, MASK_ALL, aabb_at(1.125, 0.0, 0.0, 1.0), 0);
+        assert!(
+            log.borrow().is_empty(),
+            "gap 0.125 must not pair at 0.1 expansion"
+        );
+
+        m.move_item(h1, aabb_at(0.075, 0.0, 0.0, 1.0));
+        m.move_item(h2, aabb_at(1.05, 0.0, 0.0, 1.0));
+        m.update_collisions();
+
+        assert_eq!(log.borrow().as_slice(), &[(1, 2)]);
+    }
+
+    #[test]
+    fn non_pairing_manager_keeps_items_in_their_tree() {
+        // USE_PAIRS = false with NUM_TREES = 2: an item created in tree 1
+        // must move/remove through tree 1. Reading tree 0 (uncreated)
+        // used to panic on the move path (CodeRabbit 4930326588).
+        let mut m = BvhManager::<u32, 2, 32, false>::new();
+        let h = m.create(7, true, 1, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 1.0), 0);
+        assert_eq!(m.get_tree_id(h), 1);
+
+        m.move_item(h, aabb_at(50.0, 0.0, 0.0, 1.0));
+        let mut out = AABB::default();
+        m.item_get_aabb(h, &mut out);
+        // Stored leaf bounds are pre-expanded by the pairing margin (0.1).
+        let expect = Vector3::new(50.0 - 0.1, -0.1, -0.1);
+        assert!(
+            (out.position - expect).length() < 1e-4,
+            "stored {:?} vs expected {:?}",
+            out.position,
+            expect
+        );
+
+        let hits = m.cull_aabb(aabb_at(45.0, -5.0, -5.0, 20.0), 8, None, MASK_ALL);
+        assert_eq!(hits, vec![7]);
+
+        // Removal must also target tree 1 (no panic, cull empties).
+        m.erase(h);
+        let hits = m.cull_aabb(aabb_at(45.0, -5.0, -5.0, 20.0), 8, None, MASK_ALL);
+        assert!(hits.is_empty());
     }
 
     #[test]

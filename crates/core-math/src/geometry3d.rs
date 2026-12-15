@@ -1554,7 +1554,9 @@ pub fn generate_sdf8(p_positive: &[u32], p_negative: &[u32]) -> Vec<i8> {
     }
     let mut sdf8 = Vec::with_capacity(p_positive.len());
     for (&pos, &neg) in p_positive.iter().zip(p_negative.iter()) {
-        let diff = pos as i32 - neg as i32;
+        // Widen before subtracting: `u32::MAX` as i32 is -1, which used to
+        // invert all-solid/all-empty results (CodeRabbit 4930326676).
+        let diff = i64::from(pos) - i64::from(neg);
         sdf8.push(diff.clamp(-128, 127) as i8);
     }
     sdf8
@@ -2039,5 +2041,18 @@ mod tests {
                 assert!(a.distance_to(b) > 1e-6, "zero-length edge {a:?} {b:?}");
             }
         }
+    }
+
+    #[test]
+    fn generate_sdf8_widens_before_subtracting() {
+        // Regression (CodeRabbit 4930326676): `u32::MAX` cast to i32 is
+        // -1, which inverted all-solid/all-empty cells.
+        // All-solid pair: positive = 0, negative = u32::MAX → -128.
+        assert_eq!(generate_sdf8(&[0], &[u32::MAX]), vec![-128]);
+        // All-empty pair: positive = u32::MAX, negative = 0 → +127.
+        assert_eq!(generate_sdf8(&[u32::MAX], &[0]), vec![127]);
+        // Small distances keep their exact values.
+        assert_eq!(generate_sdf8(&[10, 3], &[4, 3]), vec![6, 0]);
+        assert_eq!(generate_sdf8(&[2, 9], &[5, 20]), vec![-3, -11]);
     }
 }

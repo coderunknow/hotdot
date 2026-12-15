@@ -3191,7 +3191,7 @@ impl FastNoiseLiteEngine {
                     * (a9 * a9)
                     * self.grad_coord_3d(
                         seed2,
-                        i.wrapping_add(PRIME_X.wrapping_mul(2)),
+                        i.wrapping_add(x_n_mask & PRIME_X.wrapping_mul(2)),
                         j.wrapping_add(PRIME_Y),
                         k.wrapping_add(z_n_mask & PRIME_Z.wrapping_shl(1)),
                         x9,
@@ -4980,5 +4980,26 @@ mod tests {
         assert_eq!(v, engine2.get_noise_2d(0.5, 0.5));
         engine2.set_seed(7);
         assert_ne!(v, engine2.get_noise_2d(0.5, 0.5));
+    }
+
+    #[test]
+    fn opensimplex2s_a9_zero_x_mask_reference_sample() {
+        // Golden value from the pinned `thirdparty/misc/FastNoiseLite.h`
+        // @ f2547cf compiled standalone (g++ -O2): seed 0, frequency 1,
+        // OpenSimplex2S, no fractal, sample (17/48, -1/12, 17/48).
+        // This sample takes the `a9` gradient branch with a zero X mask;
+        // the lookup must mask the doubled PrimeX offset (CodeRabbit
+        // 4930326649) — without it the gradient index differs (172 vs
+        // 144) and the value changes.
+        let mut n = FastNoiseLite::default();
+        n.set_seed(0);
+        n.set_frequency(1.0);
+        n.set_noise_type(NoiseType::OpenSimplex2S);
+        n.set_fractal_type(FractalType::None);
+        let v = n.get_noise_3d(17.0 / 48.0, -1.0 / 12.0, 17.0 / 48.0);
+        assert!(
+            (v - 0.086_518_243).abs() < 1e-6,
+            "expected 0.086518243 (pinned header), got {v}"
+        );
     }
 }
