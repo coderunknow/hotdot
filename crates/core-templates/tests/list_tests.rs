@@ -588,3 +588,63 @@ fn list_get_oob_panics_like_crash_bad_index() {
     assert!(result.is_err(), "index == size must panic");
     assert_eq!(list.get(1), &20);
 }
+
+#[test]
+fn list_stale_handle_cannot_touch_reused_slot() {
+    // CodeRabbit finding: after erase + push_back the OLD handle
+    // must not erase/read the replacement node (slot reuse restores
+    // `alive`, so liveness alone cannot distinguish them).
+    let mut list = List::new();
+    let old = list.push_back("A");
+    assert!(list.erase(old));
+    let replacement = list.push_back("B");
+    assert!(!list.erase(old), "stale handle is inert after reuse");
+    assert_eq!(list.size(), 1);
+    assert_eq!(*list.element(replacement), "B");
+    // Strict reads through the stale handle fail (panic = the
+    // documented use-after-free crash), so only lenient ops are
+    // checked here; the current handle still works.
+    assert!(list.erase(replacement));
+    assert_eq!(list.size(), 0);
+}
+
+#[test]
+fn list_erase_drops_payload_before_returning() {
+    // CodeRabbit finding: removal must release the payload (like
+    // upstream's node delete), not keep it in the tombstone until
+    // slot reuse/clear/drop.
+    use std::cell::Cell;
+    use std::rc::Rc;
+    struct Dropper(Rc<Cell<u32>>);
+    impl Drop for Dropper {
+        fn drop(&mut self) {
+            self.0.set(self.0.get() + 1);
+        }
+    }
+    let drops = Rc::new(Cell::new(0));
+    let mut list = List::new();
+    list.push_back(Dropper(Rc::clone(&drops)));
+    assert_eq!(drops.get(), 0);
+    list.pop_back();
+    assert_eq!(drops.get(), 1, "payload dropped by the time pop returns");
+    assert_eq!(list.size(), 0);
+    // clear() releases any remaining payloads immediately too.
+    list.push_back(Dropper(Rc::clone(&drops)));
+    list.clear();
+    assert_eq!(drops.get(), 2, "clear drops payloads");
+}
+
+#[test]
+fn list_handle_survives_clear_reuse() {
+    // Generation is process-wide: a handle issued before clear()
+    // can never resolve to a node allocated afterwards.
+    let mut list = List::new();
+    let old = list.push_back(1);
+    list.clear();
+    let fresh = list.push_back(2);
+    assert_ne!(old, fresh, "generations differ after clear");
+    // Lenient ops with the pre-clear handle are inert.
+    assert!(!list.erase(old));
+    assert_eq!(list.size(), 1);
+    assert_eq!(*list.element(fresh), 2);
+}

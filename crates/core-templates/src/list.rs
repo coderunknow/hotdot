@@ -31,6 +31,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Monotonic tag so a handle can tell which list owns its slot.
 static NEXT_LIST_ID: AtomicU64 = AtomicU64::new(1);
+/// Process-wide node generations: never repeat across slot reuse
+/// or `clear`, so a stale handle can never resolve to a
+/// replacement node (CodeRabbit finding).
+static NEXT_NODE_GEN: AtomicU64 = AtomicU64::new(1);
 
 /// Stable reference to one node of a [`List`] (upstream
 /// `List<T>::Element *`).
@@ -38,6 +42,9 @@ static NEXT_LIST_ID: AtomicU64 = AtomicU64::new(1);
 pub struct Element {
     list: u64,
     idx: usize,
+    /// Generation of the node this handle was issued for; checked
+    /// by both resolvers (stale handles never match a reused slot).
+    gen: u64,
 }
 
 impl Clone for Element {
@@ -49,7 +56,7 @@ impl Copy for Element {}
 
 impl PartialEq for Element {
     fn eq(&self, other: &Self) -> bool {
-        self.list == other.list && self.idx == other.idx
+        self.list == other.list && self.idx == other.idx && self.gen == other.gen
     }
 }
 impl Eq for Element {}
@@ -58,14 +65,20 @@ impl std::hash::Hash for Element {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.list.hash(state);
         self.idx.hash(state);
+        self.gen.hash(state);
     }
 }
 
 struct Node<T> {
-    value: T,
+    /// `None` only while the slot is free: removal takes the value
+    /// out so dropped resources are released immediately (upstream
+    /// deletes the node on erase), not on slot reuse/clear/drop.
+    value: Option<T>,
     prev: Option<usize>,
     next: Option<usize>,
     alive: bool,
+    /// Alloc-time generation (never repeats — see `NEXT_NODE_GEN`).
+    gen: u64,
 }
 
 /// Doubly linked list (upstream `List<T, A>`).
@@ -108,7 +121,11 @@ impl<T> List<T> {
     }
 
     fn handle(&self, idx: usize) -> Element {
-        Element { list: self.id, idx }
+        Element {
+            list: self.id,
+            idx,
+            gen: self.nodes[idx].gen,
+        }
     }
 
     /// Validates a handle against this list and its liveness.
@@ -123,6 +140,10 @@ impl<T> List<T> {
             .nodes
             .get(elem.idx)
             .unwrap_or_else(|| panic!("List: element handle out of range"));
+        assert!(
+            node.gen == elem.gen,
+            "List: stale element handle (slot reused)"
+        );
         assert!(node.alive, "List: use of an erased element handle");
         Some(elem.idx)
     }
@@ -136,26 +157,29 @@ impl<T> List<T> {
             return None;
         }
         let node = self.nodes.get(elem.idx)?;
-        if !node.alive {
+        if !node.alive || node.gen != elem.gen {
             return None;
         }
         Some(elem.idx)
     }
 
     fn alloc_slot(&mut self, value: T) -> usize {
+        let gen = NEXT_NODE_GEN.fetch_add(1, Ordering::Relaxed);
         if let Some(idx) = self.free.pop() {
             let node = &mut self.nodes[idx];
-            node.value = value;
+            node.value = Some(value);
             node.prev = None;
             node.next = None;
             node.alive = true;
+            node.gen = gen;
             idx
         } else {
             self.nodes.push(Node {
-                value,
+                value: Some(value),
                 prev: None,
                 next: None,
                 alive: true,
+                gen,
             });
             self.nodes.len() - 1
         }
@@ -265,7 +289,7 @@ impl<T> List<T> {
     {
         let mut cur = self.head;
         while let Some(i) = cur {
-            if self.nodes[i].value.borrow() == value {
+            if matches!(&self.nodes[i].value, Some(v) if v.borrow() == value) {
                 return Some(self.handle(i));
             }
             cur = self.nodes[i].next;
@@ -290,8 +314,14 @@ impl<T> List<T> {
         self.nodes[idx].alive = false;
         self.nodes[idx].prev = None;
         self.nodes[idx].next = None;
+        // Take the payload out so it drops as soon as this call
+        // returns (upstream deletes the node), not when the slot
+        // is reused or the list dies. Links/liveness/length above
+        // are already consistent before the drop runs.
+        let removed = self.nodes[idx].value.take();
         self.free.push(idx);
         self.len -= 1;
+        drop(removed);
         true
     }
 
@@ -354,7 +384,10 @@ impl<T> List<T> {
         let idx = self
             .resolve(elem)
             .unwrap_or_else(|| panic!("List: element() with a foreign handle"));
-        &self.nodes[idx].value
+        self.nodes[idx]
+            .value
+            .as_ref()
+            .expect("List: live node without a value")
     }
 
     /// Mutable access to an element's value (upstream `Element::get()`
@@ -363,7 +396,10 @@ impl<T> List<T> {
         let idx = self
             .resolve(elem)
             .unwrap_or_else(|| panic!("List: element_mut() with a foreign handle"));
-        &mut self.nodes[idx].value
+        self.nodes[idx]
+            .value
+            .as_mut()
+            .expect("List: live node without a value")
     }
 
     /// Replaces an element's value (upstream `Element::set()`).
@@ -376,14 +412,20 @@ impl<T> List<T> {
     /// Godot-shaped `i64` index per crate convention.
     pub fn get(&self, index: i64) -> &T {
         let idx = self.index_of(index);
-        &self.nodes[idx].value
+        self.nodes[idx]
+            .value
+            .as_ref()
+            .expect("List: live node without a value")
     }
 
     /// Mutable random access (upstream non-const `get(int)`); panics
     /// on any bad index, negative included.
     pub fn get_mut(&mut self, index: i64) -> &mut T {
         let idx = self.index_of(index);
-        &mut self.nodes[idx].value
+        self.nodes[idx]
+            .value
+            .as_mut()
+            .expect("List: live node without a value")
     }
 
     fn index_of(&self, index: i64) -> usize {
@@ -592,7 +634,17 @@ impl<T> List<T> {
             order.push(i);
             cur = self.nodes[i].next;
         }
-        order.sort_by(|&a, &b| compare(&self.nodes[a].value, &self.nodes[b].value));
+        order.sort_by(|&a, &b| {
+            let va = self.nodes[a]
+                .value
+                .as_ref()
+                .expect("List: live node without a value");
+            let vb = self.nodes[b]
+                .value
+                .as_ref()
+                .expect("List: live node without a value");
+            compare(va, vb)
+        });
         self.relink(&order);
     }
 

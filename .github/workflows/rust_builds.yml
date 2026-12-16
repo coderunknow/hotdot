@@ -183,8 +183,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          BASE_SHA="${{ github.event.pull_request.base.sha }}"
-          git fetch --no-tags --depth=1 origin "$BASE_SHA"
+          # Bind the A/B to the revisions it ACTUALLY measures
+          # (CodeRabbit finding): bench the PR head itself (not the
+          # platform's test-merge checkout) against the merge base
+          # of the PR and its target branch — and report both SHAs
+          # so readers can apply the delta to the intended pair.
+          PR_NUMBER="${{ github.event.pull_request.number }}"
+          BASE_REF="${{ github.base_ref }}"
+          git fetch --no-tags origin "$BASE_REF" "pull/$PR_NUMBER/head"
+          git rev-parse FETCH_HEAD > /dev/null  # head tip fetched
+          HEAD_SHA=$(git fetch --no-tags origin "pull/$PR_NUMBER/head" && git rev-parse FETCH_HEAD)
+          BASE_SHA=$(git merge-base "origin/$BASE_REF" "$HEAD_SHA")
+          echo "MEASURED_REVISIONS base=$BASE_SHA head=$HEAD_SHA"
+          printf 'A/B measured revisions: base `%s` (merge-base of `%s`), head `%s`\n' \
+            "$BASE_SHA" "$BASE_REF" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"
+          git checkout --detach "$HEAD_SHA"
           git worktree add --detach /tmp/bench-base "$BASE_SHA"
           # Base side first, in its OWN target dir: sharing one target dir
           # across the two checkouts lets the base build's artifacts satisfy

@@ -102,22 +102,34 @@ impl ResourceUid {
         Self::default()
     }
 
-    /// Registers `id → path` (upstream `add_id`).
+    /// Registers `id → path` (upstream `add_id`). Upstream
+    /// `ERR_FAIL_COND(unique_ids.has(p_id))` rejects a duplicate id
+    /// before any mutation (resource_uid.cpp @f2547cf:155) — a
+    /// second `add_id` for a live id is a no-op here too.
     pub fn add_id(&mut self, id: i64, path: &str) {
+        if self.ids.has(&id) {
+            return;
+        }
         self.ids.insert(id, path.to_string());
         self.paths.insert(path.to_string(), id);
     }
 
     /// Replaces the path for an existing id (upstream `set_id` keeps
-    /// the id registered and refreshes both directions).
+    /// the id registered and refreshes both directions). Requires
+    /// the id to exist (upstream `ERR_FAIL_COND(!unique_ids.has())`).
     pub fn set_id(&mut self, id: i64, path: &str) {
-        let old = self.ids.get(&id).cloned();
-        if let Some(old) = old {
-            if old != path {
+        let Some(old) = self.ids.get(&id).cloned() else {
+            return;
+        };
+        if old != path {
+            // Only clear the old reverse entry when it still points
+            // at this id — another id may share the old path.
+            if self.paths.get(old.as_str()) == Some(&id) {
                 self.paths.erase(old.as_str());
             }
         }
-        self.add_id(id, path);
+        self.ids.insert(id, path.to_string());
+        self.paths.insert(path.to_string(), id);
     }
 
     /// Whether `id` is registered (upstream `has_id`).

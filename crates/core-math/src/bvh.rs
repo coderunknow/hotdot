@@ -2772,13 +2772,21 @@ impl<
 
         let mut token: PairToken = 0;
         if let Some(cb) = &mut self.pair_callback {
+            // Upstream hands the callback handles in id order
+            // (bvh.h @f2547cf:528-541) so creation and rechecks
+            // agree on operand order for order-sensitive callbacks.
+            let (first, second, first_ex, second_ex) = if ha.id() <= hb.id() {
+                (ha, hb, &exa, &exb)
+            } else {
+                (hb, ha, &exb, &exa)
+            };
             token = cb(
-                ha,
-                exa.userdata,
-                exa.subindex,
-                hb,
-                exb.userdata,
-                exb.subindex,
+                first,
+                first_ex.userdata,
+                first_ex.subindex,
+                second,
+                second_ex.userdata,
+                second_ex.subindex,
             );
         }
         self.tree.pairs_mut(ha.id()).add_pair_to(hb, token);
@@ -2821,13 +2829,21 @@ impl<
                 continue;
             }
             if let Some(cb) = &mut self.check_pair_callback {
+                // Same id-order rule as pair creation (see above):
+                // recheck_pairs(B) must present (A, B) exactly as
+                // the original check did, not (B, A).
+                let (first, second, first_ex, second_ex) = if handle.id() <= h_to.id() {
+                    (handle, h_to, &exa, &exb)
+                } else {
+                    (h_to, handle, &exb, &exa)
+                };
                 new_token = cb(
-                    handle,
-                    exa.userdata,
-                    exa.subindex,
-                    h_to,
-                    exb.userdata,
-                    exb.subindex,
+                    first,
+                    first_ex.userdata,
+                    first_ex.subindex,
+                    second,
+                    second_ex.userdata,
+                    second_ex.subindex,
                     token,
                 );
             }
@@ -3350,6 +3366,49 @@ mod tests {
         let mut hits = m.cull_aabb(aabb_at(-1.0, -1.0, -1.0, 8.0), 8, None, 1);
         hits.sort_unstable();
         assert_eq!(hits, vec![1, 2]);
+    }
+
+    #[test]
+    fn pair_callbacks_use_id_sorted_operands_on_create_and_recheck() {
+        // Upstream hands callbacks handles in id order (bvh.h
+        // @f2547cf:528-541); a recheck from either side must
+        // present the same operand order the creation check used
+        // (CodeRabbit finding: recheck_pairs(B) used to reverse
+        // them for order-sensitive callbacks).
+        let mut m = new_manager();
+        // RefCell: the callbacks live inside `m` while the test
+        // reads the recorded orders.
+        // The callback types are 'static — leak the recorders for
+        // the test process (dropped at exit).
+        let created: &'static std::cell::RefCell<Vec<(u32, u32, u32, u32)>> =
+            Box::leak(Box::new(std::cell::RefCell::new(Vec::new())));
+        let checked: &'static std::cell::RefCell<Vec<(u32, u32)>> =
+            Box::leak(Box::new(std::cell::RefCell::new(Vec::new())));
+        m.set_pair_callback(Box::new(|a, ua, _as, b, ub, _bs| {
+            created.borrow_mut().push((ua, ub, a.id(), b.id()));
+            0
+        }));
+        m.set_check_pair_callback(Box::new(|a, ua, _as, b, ub, _bs, _tok| {
+            let _ = (a, b);
+            checked.borrow_mut().push((ua, ub));
+            0
+        }));
+        let h1 = m.create(10, true, 0, MASK_ALL, aabb_at(0.0, 0.0, 0.0, 4.0), 0);
+        let h2 = m.create(20, true, 0, MASK_ALL, aabb_at(2.0, 0.0, 0.0, 4.0), 0);
+        {
+            let created = created.borrow();
+            assert_eq!(created.len(), 1, "overlapping pair formed");
+            let (ua, ub, id_a, id_b) = created[0];
+            assert!(id_a <= id_b, "creation operands are id-sorted");
+            // Recheck from BOTH sides: order must match creation.
+            m.recheck_pairs(h1);
+            m.recheck_pairs(h2);
+            let checked = checked.borrow();
+            assert!(!checked.is_empty(), "recheck fired the callback");
+            for order in checked.iter() {
+                assert_eq!(*order, (ua, ub), "recheck preserves creation order");
+            }
+        }
     }
 
     #[test]

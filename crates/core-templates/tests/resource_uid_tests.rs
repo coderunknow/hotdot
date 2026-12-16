@@ -114,3 +114,33 @@ fn registry_set_repoints_reverse_lookup() {
     assert_eq!(reg.get_path_id("res://shared.tres"), 9);
     assert_eq!(reg.get_id_path(8), "res://shared.tres");
 }
+
+#[test]
+fn registry_add_rejects_duplicate_id() {
+    // Upstream `ERR_FAIL_COND(unique_ids.has(p_id))`: a second
+    // add_id for a live id must not mutate either map (the stale
+    // reverse entry was the reported bug).
+    let mut reg = ResourceUid::new();
+    reg.add_id(7, "res://old.tres");
+    reg.add_id(7, "res://new.tres");
+    assert_eq!(reg.get_id_path(7), "res://old.tres");
+    assert_eq!(reg.get_path_id("res://old.tres"), 7);
+    assert_eq!(reg.get_path_id("res://new.tres"), INVALID_ID);
+    // set_id still replaces both directions for valid replacements.
+    reg.set_id(7, "res://new.tres");
+    assert_eq!(reg.get_id_path(7), "res://new.tres");
+    assert_eq!(reg.get_path_id("res://new.tres"), 7);
+    assert_eq!(reg.get_path_id("res://old.tres"), INVALID_ID);
+}
+
+#[test]
+fn registry_set_id_keeps_shared_reverse_entry() {
+    // Repointing id 8 must not erase id 9's reverse entry when both
+    // shared the old path.
+    let mut reg = ResourceUid::new();
+    reg.add_id(8, "res://shared.tres");
+    reg.add_id(9, "res://shared.tres");
+    reg.set_id(8, "res://other.tres");
+    assert_eq!(reg.get_path_id("res://shared.tres"), 9);
+    assert_eq!(reg.get_id_path(9), "res://shared.tres");
+}

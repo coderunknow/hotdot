@@ -36,9 +36,15 @@ use std::collections::HashMap as StdHashMap;
 use std::hash::Hash;
 
 /// Stable handle to one entry (upstream `HashMap::Iterator`).
-/// Identity is the key: keys are unique and never mutated in place.
+/// Identity = owning map + per-entry serial (NOT the key): a stale
+/// handle must not erase a replacement entry inserted at the same
+/// key, and a handle from another map must never match (CodeRabbit
+/// finding). The serial survives overwrites, sorts and erases of
+/// other entries.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Element<K> {
+    map: u64,
+    id: u64,
     key: K,
 }
 
@@ -57,9 +63,19 @@ impl<K> Element<K> {
 pub struct HashMap<K, V> {
     /// Insertion-ordered entries; slot = index.
     entries: Vec<(K, V)>,
+    /// Per-entry identity for [`Element`] handles; slot = index.
+    entry_ids: Vec<u64>,
+    /// Owning-map identity embedded in every issued handle.
+    map_id: u64,
+    /// Monotonic serial source (never reused within a map).
+    next_id: u64,
     /// Key → slot.
     lookup: StdHashMap<K, usize>,
 }
+
+/// Process-wide map serials so handles from different `HashMap`
+/// instances can never match each other.
+static NEXT_MAP_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 impl<K, V> Default for HashMap<K, V>
 where
@@ -78,6 +94,9 @@ where
     pub fn new() -> Self {
         HashMap {
             entries: Vec::new(),
+            entry_ids: Vec::new(),
+            map_id: NEXT_MAP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            next_id: 1,
             lookup: StdHashMap::new(),
         }
     }
@@ -96,17 +115,27 @@ where
     /// place, keeping its iteration position (upstream `insert`).
     /// Returns a stable handle for [`remove`](Self::remove).
     pub fn insert(&mut self, key: K, value: V) -> Element<K> {
-        match self.lookup.get(&key) {
+        let id = match self.lookup.get(&key) {
             Some(&idx) => {
+                // Overwrite keeps position AND entry identity.
                 self.entries[idx].1 = value;
+                self.entry_ids[idx]
             }
             None => {
                 let idx = self.entries.len();
                 self.lookup.insert(key.clone(), idx);
                 self.entries.push((key.clone(), value));
+                let id = self.next_id;
+                self.next_id += 1;
+                self.entry_ids.push(id);
+                id
             }
+        };
+        Element {
+            map: self.map_id,
+            id,
+            key,
         }
-        Element { key }
     }
 
     /// Whether `key` is present (upstream `has`).
@@ -127,6 +156,8 @@ where
     {
         let idx = self.slot_of(key)?;
         Some(Element {
+            map: self.map_id,
+            id: self.entry_ids[idx],
             key: self.entries[idx].0.clone(),
         })
     }
@@ -173,6 +204,8 @@ where
                 let idx = self.entries.len();
                 self.lookup.insert(key.clone(), idx);
                 self.entries.push((key, V::default()));
+                self.entry_ids.push(self.next_id);
+                self.next_id += 1;
                 idx
             }
         };
@@ -182,12 +215,19 @@ where
     /// Removes the entry behind `elem` (upstream `remove(Iterator)`).
     /// Returns `false` when the handle no longer matches a live entry.
     pub fn remove(&mut self, elem: &Element<K>) -> bool {
+        if elem.map != self.map_id {
+            // Handle from another map (never matches).
+            return false;
+        }
         match self.slot_of(&elem.key) {
             None => false,
-            Some(idx) => {
+            Some(idx) if self.entry_ids[idx] == elem.id => {
                 self.remove_slot(idx);
                 true
             }
+            // Same key but a different (replacement) entry: the
+            // stale handle must not delete it.
+            Some(_) => false,
         }
     }
 
@@ -210,6 +250,7 @@ where
     /// the key → slot index (documented O(n) vs upstream O(1)).
     fn remove_slot(&mut self, idx: usize) {
         let (removed_key, _) = self.entries.remove(idx);
+        self.entry_ids.remove(idx);
         self.lookup.remove(&removed_key);
         for (slot, (k, _)) in self.entries.iter().enumerate() {
             self.lookup.insert(k.clone(), slot);
@@ -219,6 +260,7 @@ where
     /// Removes all entries (upstream `clear`).
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.entry_ids.clear();
         self.lookup.clear();
     }
 
@@ -235,8 +277,19 @@ where
     where
         K: PartialOrd,
     {
-        self.entries
-            .sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let paired: Vec<((K, V), u64)> = std::mem::take(&mut self.entries)
+            .into_iter()
+            .zip(std::mem::take(&mut self.entry_ids))
+            .collect();
+        let mut paired = paired;
+        paired.sort_by(|a, b| {
+            a.0 .0
+                .partial_cmp(&b.0 .0)
+                .unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let (entries, ids): (Vec<(K, V)>, Vec<u64>) = paired.into_iter().unzip();
+        self.entries = entries;
+        self.entry_ids = ids;
         self.reindex();
     }
 
@@ -246,7 +299,15 @@ where
     where
         F: FnMut(&K, &V, &K, &V) -> std::cmp::Ordering,
     {
-        self.entries.sort_by(|a, b| compare(&a.0, &a.1, &b.0, &b.1));
+        let paired: Vec<((K, V), u64)> = std::mem::take(&mut self.entries)
+            .into_iter()
+            .zip(std::mem::take(&mut self.entry_ids))
+            .collect();
+        let mut paired = paired;
+        paired.sort_by(|a, b| compare(&a.0 .0, &a.0 .1, &b.0 .0, &b.0 .1));
+        let (entries, ids): (Vec<(K, V)>, Vec<u64>) = paired.into_iter().unzip();
+        self.entries = entries;
+        self.entry_ids = ids;
         self.reindex();
     }
 

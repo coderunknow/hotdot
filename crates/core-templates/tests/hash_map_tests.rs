@@ -154,3 +154,39 @@ fn hash_map_insertion_order_kept_across_overwrite_and_erase() {
     let got: Vec<(i32, i32)> = map.iter().map(|(k, v)| (*k, *v)).collect();
     assert_eq!(got, [(1, 1), (2, 22), (4, 4)]);
 }
+
+#[test]
+fn hash_map_stale_handle_cannot_erase_replacement() {
+    // CodeRabbit finding: after erase+reinsert at the same key the
+    // OLD handle must not delete the new entry.
+    let mut map: HashMap<i32, i32> = HashMap::new();
+    let old = map.insert(7, 1);
+    assert!(map.remove(&old));
+    let replacement = map.insert(7, 2);
+    assert!(!map.remove(&old), "stale handle is inert");
+    assert_eq!(map.get(&7), Some(&2), "replacement survives");
+    assert!(map.remove(&replacement), "current handle works");
+    assert!(map.is_empty());
+}
+
+#[test]
+fn hash_map_handle_from_another_map_is_inert() {
+    let mut a: HashMap<i32, i32> = HashMap::new();
+    let mut b: HashMap<i32, i32> = HashMap::new();
+    let ha = a.insert(7, 1);
+    let _hb = b.insert(7, 1);
+    assert!(!b.remove(&ha), "foreign handle cannot erase");
+    assert!(a.has(&7) && b.has(&7));
+}
+
+#[test]
+fn hash_map_handle_identity_survives_overwrite_sort_and_erases() {
+    let mut map: HashMap<i32, i32> = HashMap::new();
+    let e = map.insert(5, 1);
+    map.insert(5, 2); // overwrite keeps identity
+    let _other = map.insert(6, 3);
+    map.sort();
+    assert!(map.remove(&e), "identity survives overwrite + sort");
+    assert_eq!(map.get(&5), None);
+    assert_eq!(map.get(&6), Some(&3));
+}
