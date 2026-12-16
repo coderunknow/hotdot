@@ -46,6 +46,7 @@ pub mod hash;
 pub mod parse;
 pub mod stringify;
 pub mod variant;
+pub mod write;
 
 pub use array::Array;
 pub use dictionary::Dictionary;

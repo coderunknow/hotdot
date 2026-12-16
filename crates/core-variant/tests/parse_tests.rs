@@ -366,6 +366,17 @@ fn parses_packed_array_constructors() {
     );
     let e = Variant::parse(r#"PackedByteArray("!!!")"#).unwrap_err();
     assert!(e.message.contains("base64"), "{e:?}");
+    // Padded quads (the pad-bit regression the writer exposed):
+    // "QUI=" = [65, 66], "Zg==" = [102], data after "=" rejected.
+    assert_eq!(
+        Variant::parse(r#"PackedByteArray("QUI=")"#).unwrap(),
+        Variant::PackedByteArray(core_variant::variant::PackedByteArray(vec![65, 66]))
+    );
+    assert_eq!(
+        Variant::parse(r#"PackedByteArray("Zg==")"#).unwrap(),
+        Variant::PackedByteArray(core_variant::variant::PackedByteArray(vec![102]))
+    );
+    assert!(Variant::parse(r#"PackedByteArray("ab=c")"#).is_err());
     // Compat alias.
     assert_eq!(
         Variant::parse("ByteArray(7)").unwrap(),

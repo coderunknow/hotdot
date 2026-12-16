@@ -979,18 +979,31 @@ fn base64_decode(input: &str) -> Option<Vec<u8>> {
             return None;
         }
         let mut acc = 0u32;
+        let mut seen_pad = false;
         for (i, &c) in chunk.iter().enumerate() {
             if c == b'=' {
+                // Padding only at the tail of the quad.
                 if i < 2 {
                     return None;
                 }
+                seen_pad = true;
                 continue;
+            }
+            if seen_pad {
+                // Data after padding is malformed.
+                return None;
             }
             acc = (acc << 6) | u32::from(val(c)?);
         }
+        // Padded quads carry (4 - pad) * 6 bits; the low 2 * pad
+        // bits are pad zeros that must be shifted off before the
+        // `keep` output bytes are taken from the top (e.g.
+        // "g==" → 12 bits → byte = acc >> 4).
         let keep = 3 - pad;
-        for shift in (0..keep).rev() {
-            out.push((acc >> (shift * 8)) as u8);
+        let bits = (4 - pad) * 6;
+        for k in 0..keep {
+            let shift = bits - 8 * (k + 1);
+            out.push(((acc >> shift) & 0xFF) as u8);
         }
     }
     Some(out)

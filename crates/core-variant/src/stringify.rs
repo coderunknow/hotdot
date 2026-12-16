@@ -140,7 +140,7 @@ fn num_real_f32(value: f32, trailing: bool) -> String {
 
 /// Upstream `String::c_escape()` (single-pass, same result as the
 /// upstream sequential `replace` chain).
-fn c_escape(text: &str) -> String {
+pub(crate) fn c_escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

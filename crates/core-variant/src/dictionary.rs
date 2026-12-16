@@ -151,10 +151,17 @@ impl Dictionary {
     /// before" either way and keep their relative order.
     pub fn sort(&mut self) {
         let mut inner = self.inner.borrow_mut();
+        // Total order for `sort_by`: ask Less both ways (upstream
+        // `StringLikeVariantOrder` is a real comparator — returning
+        // only Less/Equal would violate the std contract and only
+        // work by luck of the current sort algorithm).
         inner.sort_by(|a, b| {
-            let (r, valid) = evaluate(Operator::Less, &a.0, &b.0);
-            if valid && r == Variant::Bool(true) {
+            let (a_less_b, ok1) = evaluate(Operator::Less, &a.0, &b.0);
+            let (b_less_a, ok2) = evaluate(Operator::Less, &b.0, &a.0);
+            if ok1 && a_less_b == Variant::Bool(true) {
                 std::cmp::Ordering::Less
+            } else if ok2 && b_less_a == Variant::Bool(true) {
+                std::cmp::Ordering::Greater
             } else {
                 std::cmp::Ordering::Equal
             }

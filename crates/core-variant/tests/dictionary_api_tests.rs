@@ -268,3 +268,40 @@ fn reserve_and_clear_round_out_the_surface() {
     assert!(d.is_empty());
     assert_eq!(d.iter().len(), 0);
 }
+
+fn sorted_keys(input: &[i64]) -> Vec<i64> {
+    let mut d = Dictionary::new();
+    for (i, &k) in input.iter().enumerate() {
+        d.set(Variant::from(k), Variant::from(i as i64));
+    }
+    d.sort();
+    let arr = d.keys();
+    let mut keys = Vec::new();
+    for i in 0..arr.size() {
+        match arr.get(i) {
+            Some(Variant::Int(x)) => keys.push(x),
+            other => panic!("unexpected key {other:?}"),
+        }
+    }
+    keys
+}
+
+#[test]
+fn dict_sort_is_a_total_order() {
+    let cases: Vec<Vec<i64>> = vec![
+        vec![3, 1, 2],
+        vec![5, 4, 3, 2, 1],
+        vec![1, 2, 3, 4, 5],
+        vec![2, 9, 1, 8, 3, 7],
+        vec![10, -5, 7, 0, 42, 6, 3],
+        vec![100, 50, 75, 25, 80, 60, 90, 10, 95, 5, 45, 35, 85, 15, 70],
+        vec![7, 6, 5, 4, 3, 2, 1, 0],
+        vec![0, 7, 1, 6, 2, 5, 3, 4],
+    ];
+    for case in cases {
+        let mut want = case.clone();
+        want.sort();
+        let got = sorted_keys(&case);
+        assert_eq!(got, want, "input {case:?}");
+    }
+}
