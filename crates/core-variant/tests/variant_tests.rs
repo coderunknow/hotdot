@@ -1,7 +1,7 @@
 //! Slice-1 tests for `core-variant`: type tags, names, constructors,
 //! semantic equality (`hash_compare`), `is_zero`, and reference
-//! sharing. Operator set / conversions arrive in later slices —
-//! never assume them.
+//! sharing. The operator set lives in `evaluate_tests.rs` (slice 2);
+//! conversions arrive in a later slice — never assume them.
 
 use core_string::GString;
 use core_templates::RID;

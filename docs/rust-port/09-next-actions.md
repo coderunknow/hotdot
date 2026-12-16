@@ -483,3 +483,47 @@ the by-value form) and String-formatting APIs.
   (`prek run --from-ref`) passes; fmt + clippy (CI oracle) clean.
 - Next: ResourceUID text encoding → matrix row 5 update → Phase 2
   (Variant) → further audit rounds until the goal time.
+
+## Round R14 snapshot (2026-12-16 — Phase 2 Variant: slices 1–2)
+
+- **Slice 1 (`8fe4e71`, `da387eb`)**: `core-variant` crate — 39-payload
+  `Variant` with `Type` ids mirroring `variant.h`, constructors /
+  `get_type` / type names, semantic `==` per `hash_compare` (NaN==NaN,
+  type-checked — deliberately *not* evaluate-equality), `is_zero`
+  (per-type default), Rc-shared `Array`/`Dictionary` containers, and
+  `List::get` Godot-shaped `i64` + `CRASH_BAD_INDEX` parity; 7 tests.
+  (Matrix rows 1 and 4 were stale at `da387eb` — corrected here.)
+- **Slice 2 (this PR)**: `evaluate` operator table ported from
+  `variant_op.cpp` / `variant_op.h` @ `f2547cf` — all 25 operators
+  with the upstream **validity domain**: unregistered operand pairs
+  return `(Nil, valid=false)` exactly like a null evaluator slot
+  (e.g. `"a" == Vector2()` is invalid, not `false`; `OP_EQUAL` ≠
+  `PartialEq`: `1 == 1.0` is true through the registered int/float
+  evaluator). Upstream failure messages pinned by tests
+  (`Division by zero error`, `Modulo by zero error`, shift DEBUG
+  guard message), `division_no_overflow` / `modulo_no_overflow`
+  (incl. `MIN / -1` wrapping), lexicographic vector/array ordering
+  (nested Array elements use type-id-first `Variant::operator<`),
+  truthiness logic set `{nil,bool,int,float,object}` with `(nil,nil)`
+  registered for `OP_OR` only, String/StringName cross-equality and
+  find-based `in`, packed/array/dict `in` with the exact upstream
+  operand pairs. Documented deviations: shift guard applied
+  unconditionally (upstream is DEBUG-only), pow float→int saturating
+  cast where C++ is UB, int64 payload narrowing to 0 reported as
+  division-by-zero (UB upstream). Deferred, not faked: `OP_MODULE`
+  string sprintf, transform XForm products, `in Object` property
+  checks. 13 new tests (one caught a real bug: `Array::clone`
+  shares the `Rc`, so `+` must build a fresh buffer).
+- Gates: workspace **450 tests green**; clippy `-D warnings` 0 for
+  all crates except core-math's 13 pre-existing local-only lints
+  (CI remains the clippy oracle per R6); `cargo fmt --check` +
+  rustdoc `-D warnings` + file-format + codespell + 100-col clean.
+- **Sandbox toolchain note**: `static.rust-lang.org` /
+  `rustup` / Debian mirrors are unreachable from this sandbox —
+  rustc/cargo/rustfmt/clippy **1.99.0** (single commit, official
+  dist components) installed from the npm `@toolchain-bin/*`
+  mirror at `/home/user/rust-1.99.0`; CI stable (1.100.x) stays
+  the lint oracle.
+- Next: Array/Dictionary method surface (`array.cpp` /
+  `dictionary.cpp`) → conversions (`can_convert`/`VariantCaster`)
+  → `hash()` → parser → further audit rounds until goal time.
