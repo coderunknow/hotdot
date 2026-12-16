@@ -251,6 +251,10 @@ impl BvhAbb {
 
     /// Fast plane-subset overlap test (upstream
     /// `intersects_convex_optimized`).
+    // `plane_ids` is indexed positionally to mirror the upstream
+    // C loop; the iterator form suggested by clippy would change
+    // panic-vs-silent behavior on short slices.
+    #[allow(clippy::needless_range_loop)]
     pub fn intersects_convex_optimized(
         self,
         hull: ConvexHull<'_>,

@@ -703,6 +703,11 @@ impl Projection {
 
     /// Inverts in place (Mesa `util_invert_mat4x4`, via upstream
     /// `Projection::invert`).
+    // The Gauss-Jordan loops keep upstream's row/column indexing
+    // on purpose (diffability against the C source); iterator
+    // rewrites would obscure the algorithm and risk numeric
+    // regressions for a style-only lint.
+    #[allow(clippy::needless_range_loop)]
     pub fn invert(&mut self) {
         let mut temp = *self;
         let mut wtmp = [[0.0_f32; 8]; 4];
