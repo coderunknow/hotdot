@@ -130,3 +130,50 @@ fn parse_errors_carry_position_and_reason() {
     let e = Variant::parse("NodePath(\"a/b\")").unwrap_err();
     assert!(e.message.contains("unsupported"), "{e:?}");
 }
+
+#[test]
+fn parse_round_trips_stringify_for_supported_values() {
+    // parse(stringify(v)) == v for the slice-7a grammar: the two
+    // halves of the text-protocol subset agree.
+    let values = [
+        Variant::Nil,
+        Variant::from(true),
+        Variant::from(-42_i64),
+        Variant::from(2.5),
+        Variant::from(core_string::GString::from("hi")),
+        // Math types are excluded here on purpose: they stringify
+        // to the display form `(1.5, -2.0)`, which the literal
+        // grammar does not accept (upstream is the same — display
+        // ≠ literal). Their round trip is `parse(constructor) == v`,
+        // covered by `parses_vector_and_color_constructors`.
+        {
+            let mut a = Array::new();
+            a.push_back(Variant::from(1_i64));
+            a.push_back(Variant::from(core_string::GString::from("x")));
+            Variant::Array(a)
+        },
+        {
+            let mut d = Dictionary::new();
+            d.set(
+                Variant::from(core_string::GString::from("k")),
+                Variant::from(2.5),
+            );
+            Variant::Dictionary(d)
+        },
+    ];
+    for v in values {
+        // Display and grammar deliberately differ at top level:
+        // stringify prints Nil as `<null>` and Strings raw, while
+        // the literal grammar (and upstream variant_parser) spells
+        // them `null` and `"quoted"`. Container elements already
+        // go through `stringify_variant_clean`, which quotes them.
+        let text = match &v {
+            Variant::Nil => "null".to_string(),
+            Variant::String(s) => format!("\"{s}\""),
+            other => other.to_string(),
+        };
+        let back = Variant::parse(&text)
+            .unwrap_or_else(|e| panic!("parse of {text:?} failed: {e}"));
+        assert_eq!(back, v, "round trip of {text:?}");
+    }
+}
