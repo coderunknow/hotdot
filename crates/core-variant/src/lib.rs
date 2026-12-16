@@ -39,6 +39,7 @@
 #![allow(clippy::doc_markdown)]
 
 pub mod array;
+pub mod convert;
 pub mod dictionary;
 pub mod evaluate;
 pub mod variant;

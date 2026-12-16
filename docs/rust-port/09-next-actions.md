@@ -573,3 +573,40 @@ the by-value form) and String-formatting APIs.
   Resource-backed deep duplication, `variant_call.cpp` surface.
 - Next: conversions (`can_convert`/`VariantCaster`) → `hash()` →
   parser → continue audit rounds until goal time.
+
+## Round R16 snapshot (2026-12-16 — Phase 2 Variant: slice 4, type conversions)
+
+- **`can_convert` / `can_convert_strict`** (`variant.cpp` @
+  `f2547cf`): identity → anything→`Nil` → `Nil`→`Object`, then the
+  per-target whitelists — `String` is the lone blacklist
+  (everything except `Object`); strict drops `String` parsing from
+  `Bool`/`Int`/`Float` and makes `String` a
+  `{NodePath, StringName}` whitelist. Plane/Dictionary/Callable/
+  Signal have no conversion entries (pinned by test).
+- **`Variant::convert(to)`** performs the gated cast with the
+  upstream operator semantics: `_to_int`/`_to_float`
+  (`String::to_int`/`to_float` parsing, float→int truncation —
+  Rust `as` saturates where C++ is UB, same documented deviation
+  as `pow`), `operator bool` = `!is_zero()` (NaN truthy, non-empty
+  strings truthy), String↔StringName/NodePath, `Color::hex` for
+  `Int`→`Color`, vector int↔float families with upstream
+  truncation/padding helpers, Rect2 pairs, the transform cluster
+  (`Transform3D`↔`Transform2D` column mapping, Basis↔Quaternion,
+  `Transform3D`↔`Projection`), and elementwise `Array`↔packed
+  conversions (packed→Array wraps natural `Variant` types;
+  Array→packed runs each element through the operator). Unmappable
+  pairs → `None` (upstream's silent default + `ERR_FAIL` print).
+- Documented deferrals (matrix truthful, value path `None`):
+  `String` targets need `stringify`/Display, `PackedStringArray`
+  ←`Array` stringifies per element, `Rid`←`Object` needs the
+  Object system, `Color`←`String` needs `Color::from_string`.
+- 13 new tests → workspace **491 green**; clippy/fmt/rustdoc clean.
+- **CI**: `🦀 Rust Builds` green for `ce02fd0` (`49731522565`) and
+  `6ab1a7c` (`49735715412`) on CI stable 1.100.1. The `🔗 GHA`
+  SCons matrix keeps flaking on macOS runners (exit 255 +
+  capacity notice; Android passed on the latest run) for diffs
+  that never touch C++ — `gh run rerun` is refused ("workflow
+  file may be broken"), so fresh pushes are the only retrigger;
+  tracked as an infra blocker for the merge gate.
+- Next: `hash()`/`recursive_hash` (murmur3 port) → `stringify`/
+  Display → parser → further audit rounds until goal time.
