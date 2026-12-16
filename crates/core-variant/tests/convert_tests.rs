@@ -207,25 +207,26 @@ fn convert_rejects_unregistered_pairs() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn convert_string_targets_are_deferred_but_identity_survives() {
+fn convert_string_targets_stringify_but_blocked_pairs_stay_none() {
     // Identity first…
     assert_eq!(
         s("hi").convert(Type::String),
         Some(s("hi")),
-        "String → String is identity, not the deferral"
+        "String → String is identity"
     );
-    // …everything else that needs stringify returns None.
-    assert_eq!(Variant::from(1_i64).convert(Type::String), None);
+    // Whitelisted targets take the stringify path (slice 6).
+    assert_eq!(Variant::from(1_i64).convert(Type::String), Some(s("1")));
     assert_eq!(
         Variant::from(Vector2::ZERO).convert(Type::String),
-        None,
-        "stringify deferred"
+        Some(s("(0.0, 0.0)"))
     );
     assert_eq!(
         Variant::from(NodePath::from_str("a/b")).convert(Type::String),
-        None,
-        "NodePath → String needs stringify"
+        Some(s("a/b")),
+        "NodePath → String via operator String"
     );
+    // Still blocked: no Color text parser (documented deferral).
+    assert_eq!(Variant::Nil.convert(Type::String), None);
 }
 
 #[test]
@@ -437,5 +438,11 @@ fn convert_packed_to_array_wraps_natural_variant_types() {
         .collect::<core_variant::Array>()
         .into();
     assert_eq!(arr.convert(Type::Array), Some(arr.clone()));
-    assert_eq!(arr.convert(Type::PackedStringArray), None);
+    assert_eq!(
+        arr.convert(Type::PackedStringArray),
+        Some(Variant::PackedStringArray(PackedStringArray(vec![
+            GString::from("x"),
+        ]))),
+        "Array → PackedStringArray stringifies (slice 6)"
+    );
 }

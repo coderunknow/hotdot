@@ -645,3 +645,5 @@ the by-value form) and String-formatting APIs.
   CodeRabbit review requested for slices 3–4 (no findings yet).
 - Next: `stringify`/Display (`operator String`) → parser →
   further audit rounds until goal time.
+- **R18** — `Variant::stringify` + `Display` + the String-target convert arms landed (slice 6 of the Variant port): every upstream `operator String` body ported (`f2547cf`); `String::num`/`num_real` carries the documented `log10` risk at exact powers of ten (integral inputs take the `itos` path first); `clean` quoting for string-likes; depth guard 1024 for Array/Dictionary (packed arrays don't bump — upstream); Object/Callable/Signal keep documented id stubs; `Type::String`/`PackedStringArray` convert arms unblocked (`Color`←String / `Rid`←Object remain). Remaining text work: the parser slice.
+- **R19** — cyclic-structure `PartialEq` guard (upstream `MAX_RECURSION` = 1024, cap compares equal) to match `hash`'s guard and stop stack overflows on self-referential containers; deep stringify/hash walks may need stack headroom (Rust frames > C++'s; tests spawn 64 MiB threads).

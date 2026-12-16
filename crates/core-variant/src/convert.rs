@@ -20,19 +20,18 @@
 //! `ERR_FAIL` print — the port's silent-error convention turns
 //! that into `None`).
 //!
+//! `String` targets and `PackedStringArray`←`Array` go through
+//! [`stringify`](Variant::stringify) (the `stringify` slice).
 //! Documented deferrals (conversion matrix stays truthful, the
-//! value path returns `None`): **`String` targets** need the
-//! `stringify`/Display slice (upstream `operator String` =
-//! `stringify(0)`), **`PackedStringArray`←`Array`** stringifies
-//! per element, **`Rid`←`Object`** needs `Object::get_rid`, and
-//! **`Color`←`String`** needs `Color::from_string` (hex/name
-//! parse).
+//! value path returns `None`): **`Rid`←`Object`** needs
+//! `Object::get_rid`, and **`Color`←`String`** needs
+//! `Color::from_string` (hex/name parse).
 
 use core_math::{
     Basis, Color, Projection, Quaternion, Rect2, Rect2i, Transform2D, Transform3D, Vector2,
     Vector2i, Vector3, Vector3i, Vector4, Vector4i,
 };
-use core_string::{NodePath, StringName};
+use core_string::{GString, NodePath, StringName};
 
 use crate::array::Array;
 use crate::variant::{
@@ -208,8 +207,6 @@ impl Variant {
         match (from, to) {
             // Deferrals (see module docs): these pairs pass
             // `can_convert` but need slices that have not landed.
-            (_, Type::String) => return None,
-            (Type::Array, Type::PackedStringArray) => return None,
             (Type::Object, Type::Rid) => return None,
             (Type::String, Type::Color) => return None,
             _ => {}
@@ -219,6 +216,12 @@ impl Variant {
         }
         Some(match to {
             Type::Nil => Variant::Nil,
+            // `operator String()` = `stringify(0)` (stringify
+            // slice); identity was handled above.
+            Type::String => {
+                let text = self.stringify();
+                Variant::String(GString::from(text.as_str()))
+            }
             Type::Object => match self {
                 // The only non-identity path is `Nil` → null object
                 // id (upstream `operator Object *` → nullptr).
@@ -322,6 +325,18 @@ impl Variant {
                     .iter_owned()
                     .into_iter()
                     .map(|v| v.to_vector3())
+                    .collect(),
+            )),
+            // Upstream `operator PackedStringArray` maps each
+            // element through `operator String` (stringify).
+            Type::PackedStringArray => Variant::PackedStringArray(PackedStringArray(
+                self.to_array()
+                    .iter_owned()
+                    .into_iter()
+                    .map(|v| {
+                        let text = v.stringify();
+                        GString::from(text.as_str())
+                    })
                     .collect(),
             )),
             Type::PackedVector4Array => Variant::PackedVector4Array(PackedVector4Array(

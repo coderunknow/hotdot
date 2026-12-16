@@ -43,6 +43,7 @@ pub mod convert;
 pub mod dictionary;
 pub mod evaluate;
 pub mod hash;
+pub mod stringify;
 pub mod variant;
 
 pub use array::Array;
