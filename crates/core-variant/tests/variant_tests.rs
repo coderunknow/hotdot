@@ -203,3 +203,42 @@ fn dictionary_semantic_keys_and_erase() {
     assert!(!map.erase(&Variant::from(1.0_f64)));
     assert_eq!(map.size(), 1);
 }
+
+#[test]
+fn self_referential_equality_terminates_at_the_recursion_cap() {
+    // Two SEPARATE structurally-identical cyclic arrays: the
+    // upstream `recursive_equal` MAX_RECURSION cap (1024) returns
+    // `true` at the cap instead of recursing forever
+    // (array.cpp/dictionary.cpp @f2547cf; R19). The old body
+    // overflowed the stack on this input.
+    let mut a1 = Array::new();
+    a1.push_back(Variant::Array(a1.clone()));
+    let mut a2 = Array::new();
+    a2.push_back(Variant::Array(a2.clone()));
+    assert_eq!(Variant::Array(a1.clone()), Variant::Array(a2.clone()));
+    // Shared storage short-circuits before any recursion.
+    assert_eq!(a1, a1.clone());
+    // The size check still fires before the cap: different shapes
+    // differ even when one side is cyclic.
+    let empty = Array::new();
+    assert_ne!(Variant::Array(a1), Variant::Array(empty));
+}
+
+#[test]
+fn self_referential_dictionary_equality_terminates_at_the_cap() {
+    let mut d1 = Dictionary::new();
+    let self_key = Variant::Dictionary(d1.clone());
+    d1.set(self_key, Variant::from(1_i64));
+    let mut d2 = Dictionary::new();
+    let self_key2 = Variant::Dictionary(d2.clone());
+    d2.set(self_key2, Variant::from(1_i64));
+    assert_eq!(
+        Variant::Dictionary(d1.clone()),
+        Variant::Dictionary(d2.clone())
+    );
+    // Different value under the same cyclic key still differs.
+    let mut d3 = Dictionary::new();
+    let self_key3 = Variant::Dictionary(d3.clone());
+    d3.set(self_key3, Variant::from(2_i64));
+    assert_ne!(Variant::Dictionary(d1), Variant::Dictionary(d3));
+}

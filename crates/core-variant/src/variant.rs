@@ -453,6 +453,20 @@ pub(crate) fn string_like_eq(a: &Variant, b: &Variant) -> bool {
 /// NaN-aware).
 impl PartialEq for Variant {
     fn eq(&self, other: &Self) -> bool {
+        self.eq_depth(other, 0)
+    }
+}
+
+impl Variant {
+    /// Upstream `hash_compare(p_variant, p_recursion_count, …)`
+    /// (`variant.cpp`): the Array/Dictionary arms delegate to
+    /// `recursive_equal`, which carries the `MAX_RECURSION` (1024)
+    /// cap so self-referential containers terminate instead of
+    /// overflowing the stack. At the cap upstream `ERR_PRINT`s and
+    /// returns `true`; we return `true` silently (documented —
+    /// no stderr spam in Rust). All other payloads are the plain
+    /// scalar/vector `hash_compare` body (no recursion possible).
+    pub(crate) fn eq_depth(&self, other: &Variant, depth: i32) -> bool {
         use Variant::*;
         match (self, other) {
             (Nil, Nil) => true,
@@ -482,8 +496,8 @@ impl PartialEq for Variant {
             (Object(a), Object(b)) => a == b,
             (Callable(a), Callable(b)) => a == b,
             (Signal(a), Signal(b)) => a == b,
-            (Dictionary(a), Dictionary(b)) => a == b,
-            (Array(a), Array(b)) => a == b,
+            (Dictionary(a), Dictionary(b)) => a.recursive_equal_at(b, depth + 1),
+            (Array(a), Array(b)) => a.recursive_equal_at(b, depth + 1),
             (PackedByteArray(a), PackedByteArray(b)) => a == b,
             (PackedInt32Array(a), PackedInt32Array(b)) => a == b,
             (PackedInt64Array(a), PackedInt64Array(b)) => a == b,

@@ -108,16 +108,14 @@ impl Array {
     }
 
     /// Content equality with recursion into nested containers
-    /// (upstream `recursive_equal`; the upstream `MAX_RECURSION`
-    /// guard that prints and returns `true` is not ported — it only
-    /// triggers on pathological depths and would mask real
-    /// differences here).
+    /// (upstream `Array::recursive_equal`): shared storage is
+    /// trivially equal; nested containers walk through
+    /// `recursive_equal_at` with the upstream
+    /// `MAX_RECURSION` (1024) cap so self-referential arrays
+    /// terminate instead of overflowing the stack (R19).
     #[must_use]
     pub fn recursive_equal(&self, other: &Array) -> bool {
-        if Rc::ptr_eq(&self.inner, &other.inner) {
-            return true;
-        }
-        *self.inner.borrow() == *other.inner.borrow()
+        self.recursive_equal_at(other, 0)
     }
 
     /// Copies `other`'s elements into this array's storage
@@ -512,7 +510,38 @@ impl FromIterator<Variant> for Array {
 /// compares contents even between distinct arrays).
 impl PartialEq for Array {
     fn eq(&self, other: &Self) -> bool {
-        *self.inner.borrow() == *other.inner.borrow()
+        self.recursive_equal_at(other, 0)
+    }
+}
+
+impl Array {
+    /// Depth-carrying half of upstream `recursive_equal`
+    /// (`array.cpp`): shared storage short-circuits to `true`,
+    /// sizes must match, then the `MAX_RECURSION` (1024) cap
+    /// returns `true` (upstream ERR_PRINTs at the cap; silent
+    /// here — documented). Element comparisons release the
+    /// `RefCell` borrow first: a self-referential fixture shares
+    /// storage with its own descendants, and recursing while
+    /// holding the borrow would panic. R19.
+    pub(crate) fn recursive_equal_at(&self, other: &Array, depth: i32) -> bool {
+        if Rc::ptr_eq(&self.inner, &other.inner) {
+            return true;
+        }
+        let (mine, theirs) = {
+            let a = self.inner.borrow();
+            let b = other.inner.borrow();
+            if a.len() != b.len() {
+                return false;
+            }
+            if depth > 1024 {
+                return true;
+            }
+            (a.clone(), b.clone())
+        };
+        let depth = depth + 1;
+        mine.iter()
+            .zip(theirs.iter())
+            .all(|(x, y)| x.eq_depth(y, depth))
     }
 }
 

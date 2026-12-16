@@ -27,7 +27,7 @@ use std::rc::Rc;
 
 use crate::array::Array;
 use crate::evaluate::{evaluate, Operator};
-use crate::variant::{string_like_eq, Variant};
+use crate::variant::{string_like_eq, Type, Variant};
 
 /// Reference-shared Variant dictionary (upstream `Dictionary`).
 #[derive(Debug, Clone)]
@@ -294,10 +294,60 @@ impl FromIterator<(Variant, Variant)> for Dictionary {
 /// owns the entries).
 impl PartialEq for Dictionary {
     fn eq(&self, other: &Self) -> bool {
-        let a = self.inner.borrow();
-        let b = other.inner.borrow();
-        a.len() == b.len()
-            && a.iter()
-                .all(|(k, v)| b.iter().any(|(k2, v2)| string_like_eq(k, k2) && v == v2))
+        self.recursive_equal_at(other, 0)
+    }
+}
+
+impl Dictionary {
+    /// Depth-carrying half of upstream `Dictionary::recursive_equal`
+    /// (`dictionary.cpp`):
+    /// shared-storage short-circuit, size check, `MAX_RECURSION`
+    /// (1024) cap returning `true` (silent vs upstream's
+    /// ERR_PRINT — documented), then order-independent key lookup
+    /// (`has` semantics via `string_like_eq`) with values compared
+    /// through `Variant::eq_depth`. The `RefCell` borrows are
+    /// released before recursing: self-referential fixtures share
+    /// storage with their own descendants. Slice-7/R19.
+    pub(crate) fn recursive_equal_at(&self, other: &Dictionary, depth: i32) -> bool {
+        if Rc::ptr_eq(&self.inner, &other.inner) {
+            return true;
+        }
+        let (mine, theirs) = {
+            let a = self.inner.borrow();
+            let b = other.inner.borrow();
+            if a.len() != b.len() {
+                return false;
+            }
+            if depth > 1024 {
+                return true;
+            }
+            (a.clone(), b.clone())
+        };
+        let depth = depth + 1;
+        mine.iter().all(|(k, v)| {
+            theirs
+                .iter()
+                .any(|(k2, v2)| string_like_eq_depth(k, k2, depth) && v.eq_depth(v2, depth))
+        })
+    }
+}
+
+/// `string_like_eq` with the `recursive_equal` depth carried into
+/// non-string payloads: container keys must not reset the upstream
+/// `MAX_RECURSION` counter (a plain `==` fallback would recurse
+/// forever on self-referential key structures). String-like pairs
+/// keep the exact slice-3 comparator.
+fn string_like_eq_depth(left: &Variant, right: &Variant, depth: i32) -> bool {
+    let stringly = matches!(
+        (left.get_type(), right.get_type()),
+        (
+            Type::String | Type::StringName | Type::NodePath,
+            Type::String | Type::StringName | Type::NodePath
+        )
+    );
+    if stringly {
+        string_like_eq(left, right)
+    } else {
+        left.eq_depth(right, depth)
     }
 }
