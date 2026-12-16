@@ -190,3 +190,18 @@ fn hash_map_handle_identity_survives_overwrite_sort_and_erases() {
     assert_eq!(map.get(&5), None);
     assert_eq!(map.get(&6), Some(&3));
 }
+
+#[test]
+fn hash_map_clone_gets_fresh_map_identity() {
+    // Self-audit: a cloned map must not accept handles issued by
+    // the original (they would otherwise share map_id + serials).
+    let mut a: HashMap<i32, i32> = HashMap::new();
+    let h = a.insert(1, 1);
+    let mut b = a.clone();
+    assert!(!b.remove(&h), "original's handle is inert in the clone");
+    assert!(b.has(&1));
+    // Handles issued inside the clone still work there.
+    let hb = b.find(&1).expect("present");
+    assert!(b.remove(&hb));
+    assert!(a.has(&1), "original unaffected");
+}

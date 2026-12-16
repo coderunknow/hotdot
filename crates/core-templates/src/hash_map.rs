@@ -59,7 +59,6 @@ impl<K> Element<K> {
 /// `Clone` mirrors the upstream copy constructor; equality is
 /// insertion-order-sensitive (see the derived `entries` compare in
 /// tests via iteration), while `Debug` prints insertion order.
-#[derive(Clone)]
 pub struct HashMap<K, V> {
     /// Insertion-ordered entries; slot = index.
     entries: Vec<(K, V)>,
@@ -83,6 +82,26 @@ where
 {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl<K, V> Clone for HashMap<K, V>
+where
+    K: Clone,
+    V: Clone,
+{
+    /// Deep-copies entries. The clone gets a FRESH `map_id` so
+    /// `Element` handles issued by the original can never remove
+    /// entries in the clone (self-audit; entry serials are
+    /// per-map and stay valid inside each map).
+    fn clone(&self) -> Self {
+        HashMap {
+            entries: self.entries.clone(),
+            entry_ids: self.entry_ids.clone(),
+            map_id: NEXT_MAP_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+            next_id: self.next_id,
+            lookup: self.lookup.clone(),
+        }
     }
 }
 
