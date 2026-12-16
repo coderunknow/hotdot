@@ -527,3 +527,49 @@ the by-value form) and String-formatting APIs.
 - Next: Array/Dictionary method surface (`array.cpp` /
   `dictionary.cpp`) → conversions (`can_convert`/`VariantCaster`)
   → `hash()` → parser → further audit rounds until goal time.
+
+## Round R15 snapshot (2026-12-16 — Phase 2 Variant: slice 3, Array/Dictionary method surface)
+
+- **Array** (`array.cpp`/`vector.h`/`cowdata.h` @ `f2547cf`):
+  `recursive_equal`, `PartialOrd` (`operator<`: elementwise
+  type-id-first, then length; never `None` so upstream's NaN
+  `<=`/`>=` both-hold behavior reproduces), `assign`/`append_array`
+  (source snapshotted — self-append doubles like `CowData::append`),
+  `resize`/`reserve`/`insert` (negative-from-end positions,
+  `Error::InvalidParameter` leaves state untouched)/`fill`/`erase`
+  (first plain-`==` match — `Vector::find` semantics, deliberately
+  *not* string-like)/`remove_at`, string-like `find`/`rfind`/
+  `count`/`has` (`StringLikeVariantComparator`, String↔StringName
+  value interop), `front`/`back`/`pop_back`/`pop_front`/`pop_at`
+  (negative positions, `Nil` on empty/OOB), `min`/`max`
+  (registered `OP_LESS`/`OP_GREATER`, invalid pair → `Nil`),
+  `sort`/`bsearch` (`_ArrayVariantSort` = registered-less, invalid →
+  "not before"), `reverse`, `duplicate` (fresh buffer; deep rebuilds
+  nested containers), `slice` (clamped bounds + step, error paths →
+  empty), `shuffle`/`pick_random` (global `Math::rand`).
+- **Dictionary** (`dictionary.cpp`): key lookups switched to
+  string-like equality (upstream keys its hash map with
+  `StringLikeVariantComparator` — String and StringName keys are
+  interchangeable; this also fixes `OP_IN`-on-dictionary parity),
+  `get_valid`/`get(key, default)`/`get_or_add`, `has_all`,
+  `find_key`, `sort` (registered-`OP_LESS` on keys), `merge`/
+  `merged`, `keys`/`values`/`get_key_at_index`/
+  `get_value_at_index` (insertion order), `duplicate`/`assign`,
+  `reserve`; `PartialEq` now matches keys string-like (upstream
+  `recursive_equal`).
+- `Variant::duplicate(deep)` added for nested-container copies.
+- 28 new tests (18 array + 10 dictionary) → core-variant = **48
+  green**, workspace **478 green**; clippy/fmt/rustdoc gates clean
+  (core-math's 13 local-only lints still excluded per R6).
+- **CI note**: `🦀 Rust Builds` (fmt/clippy/test ×3 OS) = green for
+  `ce02fd0` (run `49731522565`) on CI's stable 1.100.1; the
+  `🔗 GHA` SCons matrix shows macOS/Android flakes on the same
+  Rust-only diff (exit 255/capacity notice; Perfetto install
+  warning) — infra, not code; rerun on next push.
+- Deferred (documented in module docs): Callable methods
+  (`find_custom`/`filter`/`map`/`reduce`/`any`/`all`/
+  `sort_custom`/`bsearch_custom`), typed containers + `assign`
+  conversions, read-only containers, `hash`/`recursive_hash`,
+  Resource-backed deep duplication, `variant_call.cpp` surface.
+- Next: conversions (`can_convert`/`VariantCaster`) → `hash()` →
+  parser → continue audit rounds until goal time.

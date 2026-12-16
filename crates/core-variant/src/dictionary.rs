@@ -1,24 +1,33 @@
 //! `Dictionary` — the Variant-backed map (`core/variant/dictionary.h`).
 //!
 //! Upstream `Dictionary` is a hash map keyed by `Variant` with
-//! `hash_compare` semantics (semantic float keys, NaN == NaN) — the
-//! matrix records upstream **iteration order as UNKNOWN** (no
-//! documented guarantee). This
-//! port stores entries in a `Vec` and preserves **insertion order**
-//! (a deterministic superset of upstream guarantees; recorded as a
-//! deviation in ADR-011 lineage — same choice as the `HashMap`
-//! container). Key lookup uses [`Variant`]'s semantic equality, so
-//! float keys behave like upstream's hash_compare.
+//! `StringLikeVariantComparator` key semantics (semantic float keys,
+//! NaN == NaN, plus String ↔ StringName key interop) — this port
+//! keeps a `Vec` of entries and preserves **insertion order** (a
+//! deterministic superset of upstream's unspecified order; recorded
+//! as a deviation in ADR-011 lineage — same choice as the `HashMap`
+//! container). Key lookups use the string-like equality helper
+//! (`variant::string_like_eq`) so String and StringName keys are
+//! interchangeable, matching upstream's comparator-keyed hash map.
 //!
-//! Deferred with the Variant phase: the full method surface
-//! (`variant_call`), `sort`/`duplicate`/`hash`, typed-dictionary
-//! metadata, and O(1) hashing (current lookup is linear — fine for
+//! Method surface ported from `dictionary.cpp` @ `f2547cf`:
+//! `get_valid`/`get(key, default)`/`get_or_add`, `has_all`,
+//! `find_key`, `sort` (registered `OP_LESS` on keys), `merge`/
+//! `merged`, `keys`/`values`, `duplicate`/`assign`, indexed key/
+//! value access, and `reserve`.
+//!
+//! Deferred with the Variant phase (documented, not faked):
+//! typed-dictionary metadata, read-only dictionaries,
+//! `hash`/`recursive_hash`, the `variant_call.cpp` method-call
+//! surface, and O(1) hashing (current lookup is linear — fine for
 //! engine-startup-scale dictionaries, revisit with the allocator).
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::variant::Variant;
+use crate::array::Array;
+use crate::evaluate::{evaluate, Operator};
+use crate::variant::{string_like_eq, Variant};
 
 /// Reference-shared Variant dictionary (upstream `Dictionary`).
 #[derive(Debug, Clone)]
@@ -47,28 +56,54 @@ impl Dictionary {
         self.inner.borrow().is_empty()
     }
 
-    /// Whether `key` is present (upstream `has`), semantic Variant
-    /// comparison.
+    /// Whether `key` is present (upstream `has`), string-like key
+    /// comparison (`StringLikeVariantComparator`).
     #[must_use]
     pub fn has(&self, key: &Variant) -> bool {
-        self.inner.borrow().iter().any(|(k, _)| k == key)
-    }
-
-    /// Value for `key` (upstream `get`); `None` when absent.
-    #[must_use]
-    pub fn get(&self, key: &Variant) -> Option<Variant> {
         self.inner
             .borrow()
             .iter()
-            .find(|(k, _)| k == key)
-            .map(|(_, v)| v.clone())
+            .any(|(k, _)| string_like_eq(k, key))
+    }
+
+    /// Value for `key` (upstream `get_valid` → `Nil` when absent,
+    /// here `None` for the slice-1 option style).
+    #[must_use]
+    pub fn get(&self, key: &Variant) -> Option<Variant> {
+        self.find_entry(key).map(|(_, v)| v.clone())
+    }
+
+    /// Value for `key` as a `Variant` (upstream `get_valid`);
+    /// `Nil` when absent.
+    #[must_use]
+    pub fn get_valid(&self, key: &Variant) -> Variant {
+        self.get(key).unwrap_or(Variant::Nil)
+    }
+
+    /// Value for `key`, or `default` when absent (upstream
+    /// `Dictionary::get(key, default)`).
+    #[must_use]
+    pub fn get_default(&self, key: &Variant, default: Variant) -> Variant {
+        self.get(key).unwrap_or(default)
+    }
+
+    /// Returns the stored value, inserting `default` first when the
+    /// key is absent (upstream `Dictionary::get_or_add`).
+    pub fn get_or_add(&mut self, key: Variant, default: Variant) -> Variant {
+        if let Some(v) = self.get(&key) {
+            return v;
+        }
+        self.set(key.clone(), default.clone());
+        default
     }
 
     /// Inserts or overwrites `key` (upstream `operator[]` on write /
-    /// `insert`). Existing keys keep their iteration position.
+    /// `insert`). Existing keys keep their iteration position;
+    /// String and StringName keys alias the same entry, matching
+    /// upstream's string-like key comparator.
     pub fn set(&mut self, key: Variant, value: Variant) {
         let mut inner = self.inner.borrow_mut();
-        match inner.iter_mut().find(|(k, _)| *k == key) {
+        match inner.iter_mut().find(|(k, _)| string_like_eq(k, &key)) {
             Some(entry) => entry.1 = value,
             None => inner.push((key, value)),
         }
@@ -78,7 +113,7 @@ impl Dictionary {
     pub fn erase(&mut self, key: &Variant) -> bool {
         let mut inner = self.inner.borrow_mut();
         let before = inner.len();
-        inner.retain(|(k, _)| k != key);
+        inner.retain(|(k, _)| !string_like_eq(k, key));
         inner.len() != before
     }
 
@@ -87,11 +122,153 @@ impl Dictionary {
         self.inner.borrow_mut().clear();
     }
 
+    /// Whether every key in `keys` is present (upstream
+    /// `Dictionary::has_all`).
+    #[must_use]
+    pub fn has_all(&self, keys: &Array) -> bool {
+        (0..keys.size()).all(|i| match keys.get(i) {
+            Some(k) => self.has(&k),
+            None => false,
+        })
+    }
+
+    /// First key whose value equals `value` (upstream
+    /// `Dictionary::find_key`, plain value equality in insertion
+    /// order); `Nil` when absent.
+    #[must_use]
+    pub fn find_key(&self, value: &Variant) -> Variant {
+        let inner = self.inner.borrow();
+        inner
+            .iter()
+            .find(|(_, v)| v == value)
+            .map(|(k, _)| k.clone())
+            .unwrap_or(Variant::Nil)
+    }
+
+    /// Sorts entries by key with the registered `OP_LESS`
+    /// comparator (upstream `Dictionary::sort` →
+    /// `_DictionaryVariantSort`): unregistered pairs are "not
+    /// before" either way and keep their relative order.
+    pub fn sort(&mut self) {
+        let mut inner = self.inner.borrow_mut();
+        inner.sort_by(|a, b| {
+            let (r, valid) = evaluate(Operator::Less, &a.0, &b.0);
+            if valid && r == Variant::Bool(true) {
+                std::cmp::Ordering::Less
+            } else {
+                std::cmp::Ordering::Equal
+            }
+        });
+    }
+
+    /// Inserts every entry of `other` (upstream
+    /// `Dictionary::merge`): with `overwrite`, existing values are
+    /// replaced; otherwise existing keys keep their values. The
+    /// source is snapshotted, so `a.merge(&a, …)` is safe.
+    pub fn merge(&mut self, other: &Dictionary, overwrite: bool) {
+        let source = other.inner.borrow().clone();
+        for (k, v) in source {
+            if overwrite || !self.has(&k) {
+                self.set(k, v);
+            }
+        }
+    }
+
+    /// `duplicate` plus `merge` (upstream `Dictionary::merged`).
+    #[must_use]
+    pub fn merged(&self, other: &Dictionary, overwrite: bool) -> Dictionary {
+        let mut out = self.duplicate(false);
+        out.merge(other, overwrite);
+        out
+    }
+
+    /// Keys in insertion order (upstream `Dictionary::keys`).
+    #[must_use]
+    pub fn keys(&self) -> Array {
+        self.inner.borrow().iter().map(|(k, _)| k.clone()).collect()
+    }
+
+    /// Values in insertion order (upstream `Dictionary::values`).
+    #[must_use]
+    pub fn values(&self) -> Array {
+        self.inner.borrow().iter().map(|(_, v)| v.clone()).collect()
+    }
+
+    /// Key at `index` in insertion order (upstream
+    /// `Dictionary::get_key_at_index`); `Nil` when out of range.
+    #[must_use]
+    pub fn get_key_at_index(&self, index: i64) -> Variant {
+        if index < 0 {
+            return Variant::Nil;
+        }
+        self.inner
+            .borrow()
+            .get(index as usize)
+            .map(|(k, _)| k.clone())
+            .unwrap_or(Variant::Nil)
+    }
+
+    /// Value at `index` in insertion order (upstream
+    /// `Dictionary::get_value_at_index`); `Nil` when out of range.
+    #[must_use]
+    pub fn get_value_at_index(&self, index: i64) -> Variant {
+        if index < 0 {
+            return Variant::Nil;
+        }
+        self.inner
+            .borrow()
+            .get(index as usize)
+            .map(|(_, v)| v.clone())
+            .unwrap_or(Variant::Nil)
+    }
+
+    /// Reserves capacity (upstream `Dictionary::reserve`); the
+    /// exact capacity is not observable, mirroring the upstream
+    /// hint.
+    pub fn reserve(&mut self, additional: i64) {
+        if additional > 0 {
+            self.inner.borrow_mut().reserve(additional as usize);
+        }
+    }
+
+    /// Copies `other`'s entries into this dictionary's storage
+    /// (upstream untyped `assign` fast path); identity is kept, so
+    /// every handle sharing this buffer observes the replacement.
+    pub fn assign(&mut self, other: &Dictionary) {
+        if Rc::ptr_eq(&self.inner, &other.inner) {
+            return;
+        }
+        *self.inner.borrow_mut() = other.inner.borrow().clone();
+    }
+
+    /// Independent copy (upstream `Dictionary::duplicate`): a fresh
+    /// buffer with cloned entries. With `deep`, nested container
+    /// keys and values are recursively rebuilt; shallow copies
+    /// share those nested buffers, like upstream's reference-counted
+    /// copy.
+    #[must_use]
+    pub fn duplicate(&self, deep: bool) -> Dictionary {
+        let mut out = Dictionary::new();
+        for (k, v) in self.inner.borrow().iter() {
+            out.set(k.duplicate(deep), v.duplicate(deep));
+        }
+        out
+    }
+
     /// Iterates `(key, value)` in insertion order (upstream
     /// iteration order is unspecified — insertion order is a
     /// documented strengthening).
     pub fn iter(&self) -> Vec<(Variant, Variant)> {
         self.inner.borrow().clone()
+    }
+
+    /// String-like key lookup shared by `has`/`get`/`set`/`erase`.
+    fn find_entry(&self, key: &Variant) -> Option<(Variant, Variant)> {
+        self.inner
+            .borrow()
+            .iter()
+            .find(|(k, _)| string_like_eq(k, key))
+            .cloned()
     }
 }
 
@@ -111,14 +288,16 @@ impl FromIterator<(Variant, Variant)> for Dictionary {
     }
 }
 
-/// Content equality (upstream `Dictionary::operator==` compares
-/// entries regardless of which instance owns them).
+/// Content equality (upstream `Dictionary::operator==` →
+/// `recursive_equal` finds each key with the string-like comparator
+/// and compares values semantically, regardless of which instance
+/// owns the entries).
 impl PartialEq for Dictionary {
     fn eq(&self, other: &Self) -> bool {
         let a = self.inner.borrow();
         let b = other.inner.borrow();
         a.len() == b.len()
             && a.iter()
-                .all(|(k, v)| b.iter().any(|(k2, v2)| k == k2 && v == v2))
+                .all(|(k, v)| b.iter().any(|(k2, v2)| string_like_eq(k, k2) && v == v2))
     }
 }

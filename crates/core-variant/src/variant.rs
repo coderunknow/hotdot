@@ -409,6 +409,41 @@ impl Variant {
             Variant::PackedVector4Array(a) => a.0.is_empty(),
         }
     }
+
+    /// Upstream `Variant::duplicate(p_deep)`.
+    ///
+    /// Shallow duplication clones the handle; deep duplication
+    /// rebuilds nested `Array`/`Dictionary` buffers (everything else
+    /// — including the packed arrays — is already a value copy in
+    /// this port, so `clone` is deep for those). Resource-backed
+    /// deep duplication stays deferred with the Resource phase.
+    #[must_use]
+    pub fn duplicate(&self, deep: bool) -> Variant {
+        if !deep {
+            return self.clone();
+        }
+        match self {
+            Variant::Array(a) => Variant::Array(a.duplicate(true)),
+            Variant::Dictionary(d) => Variant::Dictionary(d.duplicate(true)),
+            _ => self.clone(),
+        }
+    }
+}
+
+/// Upstream `StringLikeVariantComparator::compare`
+/// (`variant.cpp` @ `f2547cf`): semantic equality plus the
+/// String ↔ StringName cross-type value comparison. Used by
+/// `Array::find`/`count`/`has`/`rfind` and every `Dictionary` key
+/// lookup (upstream keys its hash map with this comparator).
+pub(crate) fn string_like_eq(a: &Variant, b: &Variant) -> bool {
+    if a == b {
+        return true;
+    }
+    match (a, b) {
+        (Variant::String(s), Variant::StringName(n)) => n == s,
+        (Variant::StringName(n), Variant::String(s)) => n == s,
+        _ => false,
+    }
 }
 
 /// Semantic equality (upstream `Variant::operator==` →
