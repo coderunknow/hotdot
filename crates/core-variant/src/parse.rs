@@ -33,9 +33,13 @@
 //! `\uD800`-range leads pair with a following trail into one
 //! codepoint; unpaired leads/trails fail with upstream's exact
 //! messages. Deferred to later slices (recorded in the port
-//! matrix): scene attribute/tag grammar, expression operators.
-//! This module is NOT a complete port.
+//! matrix): scene attribute (`attr=`) grammar and resource-ref
+//! field values (`ExtResource(...)` / `SubResource(...)` — they
+//! need an engine `ResourceParser`). Section headers are covered
+//! by [`parse_tag`] / [`parse_simple_tag`]. This module is NOT a
+//! complete port.
 
+use crate::dictionary::Dictionary;
 use crate::variant::Variant;
 use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i};
 use core_string::{GString, NodePath, StringName};
@@ -102,6 +106,122 @@ impl Variant {
     pub fn parse(text: &str) -> Result<Variant, ParseError> {
         parse(text)
     }
+}
+
+/// One `[name field=value ...]` section header (upstream
+/// `VariantParser::Tag`): the tag name (including `.suffix` /
+/// `: suffix` parts) plus its field dictionary. Field values use
+/// the [`parse`] value grammar — resource-ref values
+/// (`ExtResource`/`SubResource`) are a documented deferral.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tag {
+    /// Tag name without brackets (e.g. `gd_scene`, `node`,
+    /// `someprop.Android`).
+    pub name: String,
+    /// `id = value` pairs in source order.
+    pub fields: Dictionary,
+}
+
+/// Parses one full tag starting at optional whitespace + `[` and
+/// ending at the matching `]` (upstream
+/// `VariantParser::_parse_tag`, `p_simple_tag=false`). Returns the
+/// tag and the number of bytes consumed so a stream caller can
+/// continue after the header.
+pub fn parse_tag(text: &str) -> Result<(Tag, usize), ParseError> {
+    let mut p = Parser {
+        bytes: text.as_bytes(),
+        pos: 0,
+        depth: 0,
+    };
+    p.skip_ws();
+    p.expect(b'[')?;
+    let name = p
+        .ident()
+        .map_err(|_| p.err("Expected identifier (tag name)"))?
+        .to_string();
+    let mut tag = Tag {
+        name,
+        fields: Dictionary::new(),
+    };
+    // While the name is still being extended by `.part` /
+    // `: part`, tokens belong to the name (upstream `parsing_tag`).
+    let mut parsing_tag = true;
+    loop {
+        p.skip_ws();
+        match p.peek() {
+            None => {
+                return Err(p.err(&format!("Unexpected EOF while parsing tag '{}'", tag.name)));
+            }
+            Some(b']') => {
+                p.pos += 1;
+                break;
+            }
+            Some(c) if parsing_tag && (c == b'.' || c == b':') => {
+                p.pos += 1;
+                tag.name.push(c as char);
+                let part = p
+                    .ident()
+                    .map_err(|_| p.err("Expected identifier"))?
+                    .to_string();
+                tag.name.push_str(&part);
+            }
+            _ => {
+                parsing_tag = false;
+                let id = p
+                    .ident()
+                    .map_err(|_| p.err("Expected identifier"))?
+                    .to_string();
+                p.skip_ws();
+                if p.peek() != Some(b'=') {
+                    return Err(p.err("Expected '=' after identifier"));
+                }
+                p.pos += 1;
+                p.skip_ws();
+                let value = p.parse_value()?;
+                tag.fields
+                    .set(Variant::from(GString::from(id.as_str())), value);
+            }
+        }
+    }
+    Ok((tag, p.pos))
+}
+
+/// Parses one simple tag: `[raw text]` where `\]` does not end
+/// the tag (backslashes are kept verbatim, matching upstream's
+/// `p_simple_tag` loop), edges whitespace-stripped. Returns the
+/// name and bytes consumed.
+pub fn parse_simple_tag(text: &str) -> Result<(String, usize), ParseError> {
+    let mut p = Parser {
+        bytes: text.as_bytes(),
+        pos: 0,
+        depth: 0,
+    };
+    p.skip_ws();
+    p.expect(b'[')?;
+    let start = p.pos;
+    let mut escaping = false;
+    loop {
+        let c = match p.peek() {
+            None => return Err(p.err("Unexpected EOF while parsing simple tag")),
+            Some(c) => c,
+        };
+        p.pos += 1;
+        if c == b']' {
+            if escaping {
+                escaping = false;
+            } else {
+                break;
+            }
+        } else {
+            // Non-']' chars: only a backslash starts an escape
+            // (upstream toggles the flag exactly this way).
+            escaping = c == b'\\';
+        }
+    }
+    let raw =
+        std::str::from_utf8(&p.bytes[start..p.pos - 1]).map_err(|_| p.err("invalid utf-8"))?;
+    let name = raw.trim_matches([' ', '\t', '\n', '\r']).to_string();
+    Ok((name, p.pos))
 }
 
 struct Parser<'a> {
