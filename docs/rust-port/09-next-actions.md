@@ -610,3 +610,38 @@ the by-value form) and String-formatting APIs.
   tracked as an infra blocker for the merge gate.
 - Next: `hash()`/`recursive_hash` (murmur3 port) → `stringify`/
   Display → parser → further audit rounds until goal time.
+
+## Round R17 snapshot (2026-12-16 — Phase 2 Variant: slice 5, hash)
+
+- **`hash.rs`** ports the full hash surface from `variant.cpp` +
+  `core/templates/hashfuncs.h`/`hashfuncs.cpp` @ `f2547cf`:
+  `hash_one_uint64` (Thomas Wang), `hash_murmur3_one_32/_64`,
+  `hash_murmur3_one_float/_double` (with upstream's ±0.0 and NaN
+  normalization so equal floats hash equally), `hash_fmix32`,
+  `hash_murmur3_buffer` (little-endian blocks + tail + length
+  mix), and seed `0x7F07C65`.
+- **`Variant::hash`/`recursive_hash`** follows each upstream
+  chain: scalars, djb2 strings (via `core-string`'s ported
+  `String::hash`), per-component murmur chains for the math types
+  (vectors/rects/plane/quaternion/basis/transforms/projection/
+  color), id mixes for RID/Object, delegated hashes for
+  StringName/NodePath, type-id-seeded content chains for
+  Array/Dictionary (`recursive_hash`), and the packed-array
+  shapes (byte/int → buffer, float → per-element chains, string/
+  vector/color packs → seed with no fmix when empty — the
+  upstream quirk).
+- `MAX_RECURSION_DEPTH` (1024) returns 0 instead of printing, so
+  self-referential containers terminate (test pins a cyclic
+  array).
+- Documented deviations: `Object` hashes its id (upstream: the
+  pointer), `Callable`/`Signal` stubs hash their opaque id
+  (upstream: object+method / name+object pairs) — both land with
+  their phases.
+- 7 new tests with golden vectors computed from the upstream
+  algorithms → workspace **498 green**; clippy/fmt/rustdoc clean.
+- **CI**: `🦀 Rust Builds` green for `ce02fd0`, `6ab1a7c`, and
+  `c139c44` (runs `49731522565`/`49735715412`/`49739016605`); the
+  `🔗 GHA` SCons matrix keeps flaking on the macOS runner only.
+  CodeRabbit review requested for slices 3–4 (no findings yet).
+- Next: `stringify`/Display (`operator String`) → parser →
+  further audit rounds until goal time.
