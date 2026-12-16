@@ -124,10 +124,10 @@ fn parse_errors_carry_position_and_reason() {
     assert!(e.message.contains("end of input"), "{e:?}");
     let e = Variant::parse("[1, 2").unwrap_err();
     assert!(e.message.contains("expected"), "{e:?}");
-    // Slice-7a deferrals surface as Unsupported-style messages.
+    // Slice-7a/7b deferrals surface as Unsupported-style messages.
     let e = Variant::parse("RID(5)").unwrap_err();
     assert!(e.message.contains("unsupported"), "{e:?}");
-    let e = Variant::parse("NodePath(\"a/b\")").unwrap_err();
+    let e = Variant::parse("Basis(1, 0, 0, 0, 1, 0, 0, 0, 1)").unwrap_err();
     assert!(e.message.contains("unsupported"), "{e:?}");
 }
 
@@ -176,4 +176,19 @@ fn parse_round_trips_stringify_for_supported_values() {
             Variant::parse(&text).unwrap_or_else(|e| panic!("parse of {text:?} failed: {e}"));
         assert_eq!(back, v, "round trip of {text:?}");
     }
+}
+
+#[test]
+fn parses_stringname_and_nodepath_constructors() {
+    assert_eq!(
+        Variant::parse(r#"StringName("nm")"#).unwrap(),
+        Variant::from(core_string::StringName::from_str("nm"))
+    );
+    assert_eq!(
+        Variant::parse(r#"NodePath("a/b")"#).unwrap(),
+        Variant::from(core_string::NodePath::from_str("a/b"))
+    );
+    // Wrong argument type is a parse error, not a panic.
+    let e = Variant::parse("NodePath(5)").unwrap_err();
+    assert!(e.message.contains("string argument"), "{e:?}");
 }

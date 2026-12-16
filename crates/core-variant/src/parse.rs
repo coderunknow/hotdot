@@ -5,10 +5,11 @@
 //! dictionaries, and the `Vector2/3/4`(+`i`)/`Color`
 //! constructors. Every other constructor or token shape fails
 //! with an `unsupported …` [`ParseError`] and is deferred to 7b
-//! (`NodePath`/`StringName`/`RID`/`Basis`/`Transform*`/
-//! `Projection`/`Quaternion`/packed arrays/callables, attribute
-//! access, expression operators) — recorded in the port matrix;
-//! this module is NOT a complete port.
+//! (`RID`/`Basis`/`Transform*`/`Projection`/`Quaternion`/packed
+//! arrays/callables, attribute access, expression operators) —
+//! recorded in the port matrix; this module is NOT a complete
+//! port. `StringName("…")`/`NodePath("…")` (single string
+//! argument) are included.
 
 use crate::variant::Variant;
 use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i};
@@ -127,9 +128,8 @@ impl<'a> Parser<'a> {
             "true" => Ok(Variant::from(true)),
             "false" => Ok(Variant::from(false)),
             // Constructors share the `Name(args)` shape.
-            "Vector2" | "Vector2i" | "Vector3" | "Vector3i" | "Vector4" | "Vector4i" | "Color" => {
-                self.parse_constructor(name)
-            }
+            "Vector2" | "Vector2i" | "Vector3" | "Vector3i" | "Vector4" | "Vector4i" | "Color"
+            | "StringName" | "NodePath" => self.parse_constructor(name),
             other => Err(ParseError {
                 message: format!(
                     "unsupported constructor or literal `{other}` (slice 7a defers this)"
@@ -241,6 +241,29 @@ impl<'a> Parser<'a> {
                     i(&args[2], 2)? as i32,
                     i(&args[3], 3)? as i32,
                 )))
+            }
+            // Single-string constructors: `StringName("x")`,
+            // `NodePath("a/b")` (upstream text format).
+            "StringName" | "NodePath" => {
+                need(&args, 1)?;
+                let text = match &args[0] {
+                    Variant::String(g) => g.to_string(),
+                    _ => {
+                        return Err(ParseError {
+                            message: format!("constructor `{name}` expects a string argument"),
+                            position: self.pos,
+                        })
+                    }
+                };
+                if name == "StringName" {
+                    Ok(Variant::from(core_string::StringName::from_str(
+                        text.as_str(),
+                    )))
+                } else {
+                    Ok(Variant::from(core_string::NodePath::from_str(
+                        text.as_str(),
+                    )))
+                }
             }
             // upstream `Color(r, g, b[, a])` — alpha defaults to 1.
             "Color" => {
