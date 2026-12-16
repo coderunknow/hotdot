@@ -258,3 +258,16 @@ fn convert_string_targets_now_stringify() {
     assert_eq!(s("#fff").convert(core_variant::Type::Color), None);
     assert_eq!(Variant::Object(3).convert(core_variant::Type::Rid), None);
 }
+
+#[test]
+fn packed_color_array_stringifies_elements_as_colors() {
+    let colors = Variant::PackedColorArray(core_variant::variant::PackedColorArray(vec![
+        Color::new(0.5, 0.0, 0.0, 1.0),
+        Color::default(),
+    ]));
+    assert_eq!(
+        colors.to_string(),
+        "[(0.5, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0)]",
+        "packed colors take the Color num(x,4) body; packed arrays do not bump the depth counter (upstream comment)"
+    );
+}

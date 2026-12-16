@@ -242,3 +242,24 @@ fn self_referential_dictionary_equality_terminates_at_the_cap() {
     d3.set(self_key3, Variant::from(2_i64));
     assert_ne!(Variant::Dictionary(d1), Variant::Dictionary(d3));
 }
+
+#[test]
+fn deep_finite_equality_hits_the_cap_and_returns_true() {
+    // Two separate 1100-deep (finite) nested arrays: the
+    // MAX_RECURSION cap returns `true` at 1024 exactly like
+    // upstream recursive_equal — and, unlike the pre-R19 body,
+    // this cannot overflow the stack.
+    fn build(seed: i64) -> Variant {
+        let mut v = Variant::from(seed);
+        for i in 0..1100 {
+            let mut a = Array::new();
+            a.push_back(v);
+            a.push_back(Variant::from(i));
+            v = Variant::Array(a);
+        }
+        v
+    }
+    let a = build(7);
+    let b = build(7);
+    assert_eq!(a, b, "cap returns true for equal deep structures");
+}
