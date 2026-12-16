@@ -23,6 +23,7 @@
 | rust-unsafe-audit | ubuntu | `cargo-geiger`, `cargo-deny` | unsafe/license gates |
 | no-cpp-ffi-grep | ubuntu | assert no `godot` C++ includes/links outside `crates/bridge/` | non-negotiable enforcement |
 | dual-build | ubuntu | SCons C++ build stays green alongside Rust | baseline kept buildable |
+| **repo-gates** ✅ **LANDED** (`repo_gates.yml`, 2026-12-16) | ubuntu-24.04 | `file_format.py` + `git diff` drift check, `codespell==2.4.3` (code + `docs/rust-port`, vendored/translation files excluded), 100-column cap on `*.rs` | sandbox-only pre-commit battery promoted to CI |
 
 - **[FACT]** Cross-platform: rust-test and dual-build run on all 3 desktop OSes;
   android/ios/web jobs added when their platform crates land (Phase 10).
