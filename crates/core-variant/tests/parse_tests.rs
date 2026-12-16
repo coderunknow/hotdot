@@ -114,17 +114,51 @@ fn whitespace_between_tokens_is_ignored() {
 #[test]
 fn parse_errors_carry_position_and_reason() {
     let e = Variant::parse(r#""unterminated"#).unwrap_err();
-    assert!(e.message.contains("unterminated"), "{e:?}");
+    assert!(e.message.contains("Unterminated string"), "{e:?}");
     let e = Variant::parse("1 2").unwrap_err();
     assert!(e.message.contains("trailing"), "{e:?}");
     assert_eq!(e.position, 2);
     let e = Variant::parse("").unwrap_err();
     assert!(e.message.contains("end of input"), "{e:?}");
     let e = Variant::parse("[1, 2").unwrap_err();
-    assert!(e.message.contains("expected"), "{e:?}");
+    assert!(
+        e.message.contains("Unexpected EOF while parsing array"),
+        "{e:?}"
+    );
     // Unknown identifiers still fail with the upstream-style message.
     let e = Variant::parse("Foo(1)").unwrap_err();
     assert!(e.message.contains("Unexpected identifier"), "{e:?}");
+    // Separator/EOF/value-start messages carry upstream's exact text
+    // (message-parity audit, R29).
+    let e = Variant::parse("[1 2]").unwrap_err();
+    assert_eq!(e.message, "Expected ','");
+    let e = Variant::parse("{1 2}").unwrap_err();
+    assert_eq!(e.message, "Expected ':'");
+    let e = Variant::parse("{1: 2 3}").unwrap_err();
+    assert_eq!(e.message, "Expected '}' or ','");
+    // Upstream checks EOF only at the loop top: a missing colon
+    // after the key reports the colon first; `{1: 2,` + EOF hits
+    // the loop-top EOF message.
+    let e = Variant::parse("{1").unwrap_err();
+    assert_eq!(e.message, "Expected ':'");
+    let e = Variant::parse("{1: 2,").unwrap_err();
+    assert_eq!(e.message, "Unexpected EOF while parsing dictionary");
+    let e = Variant::parse("]").unwrap_err();
+    assert_eq!(e.message, "Expected value, got ']'");
+    // EOF after a value reports the constructor separator first
+    // (upstream get_token returns TK_EOF to the ','/')' check);
+    // EOF at an argument position reports the value error.
+    let e = Variant::parse("Vector2(1").unwrap_err();
+    assert_eq!(e.message, "Expected ',' or ')' in constructor");
+    let e = Variant::parse("Vector2(1,").unwrap_err();
+    assert_eq!(e.message, "Expected value, got 'EOF'");
+    let e = Variant::parse("NodePath(1)").unwrap_err();
+    assert_eq!(e.message, "Expected string as argument for NodePath()");
+    let e = Variant::parse("PackedByteArray([1])").unwrap_err();
+    assert_eq!(
+        e.message,
+        "Expected base64 string, or list of numbers in constructor"
+    );
     // Signal()/Callable() load as empty; anything else errors.
     let e = Variant::parse("Signal(1)").unwrap_err();
     assert!(e.message.contains("Expected ')'"), "{e:?}");
@@ -496,7 +530,7 @@ fn parse_depth_cap_and_edge_tokens() {
 
     // Token edge cases.
     let e = Variant::parse("+5").unwrap_err();
-    assert!(e.message.contains("unexpected"), "{e:?}");
+    assert!(e.message.contains("Unexpected character"), "{e:?}");
     assert_eq!(Variant::parse("1.").unwrap(), Variant::from(1.0));
     let e = Variant::parse("Vector2()").unwrap_err();
     assert!(e.message.contains("Expected 2"), "{e:?}");

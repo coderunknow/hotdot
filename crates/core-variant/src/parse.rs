@@ -322,12 +322,34 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Upstream `Expected '(' in constructor` (ctor `(` sites;
+    /// `expect` covers the bare `Expected 'x'` forms).
+    fn expect_ctor_open(&mut self) -> Result<(), ParseError> {
+        if self.peek() == Some(b'(') {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(self.err("Expected '(' in constructor"))
+        }
+    }
+
+    /// Upstream `Expected ')' in constructor` (single-arg ctor
+    /// close sites).
+    fn expect_ctor_close(&mut self) -> Result<(), ParseError> {
+        if self.peek() == Some(b')') {
+            self.pos += 1;
+            Ok(())
+        } else {
+            Err(self.err("Expected ')' in constructor"))
+        }
+    }
+
     fn expect(&mut self, byte: u8) -> Result<(), ParseError> {
         if self.peek() == Some(byte) {
             self.pos += 1;
             Ok(())
         } else {
-            Err(self.err(&format!("expected `{}`", byte as char)))
+            Err(self.err(&format!("Expected '{}'", byte as char)))
         }
     }
 
@@ -386,13 +408,23 @@ impl<'a> Parser<'a> {
                     let name = self.ident()?;
                     match name {
                         "inf" => Ok(Variant::from(f64::NEG_INFINITY)),
-                        other => Err(self.err(&format!("Unexpected identifier `-{other}`"))),
+                        other => Err(self.err(&format!("Unexpected identifier '-{other}'"))),
                     }
                 }
-                _ => Err(self.err("unexpected character `-`")),
+                // Upstream get_token turns `-` + junk into
+                // "Unexpected character" (the number lex fails the
+                // digit check, the ident lex fails the first char).
+                _ => Err(self.err("Unexpected character")),
             },
             Some(c) if c.is_ascii_alphabetic() || c == b'_' => self.parse_ident_value(),
-            Some(c) => Err(self.err(&format!("unexpected character `{}`", c as char))),
+            // Tokens that lex fine but cannot start a value hit
+            // upstream parse_value's else: "Expected value, got
+            // '<tk_name>'". Everything else never lexes
+            // (get_token's "Unexpected character").
+            Some(c @ (b']' | b'}' | b')' | b',' | b'.' | b'=' | b':')) => {
+                Err(self.err(&format!("Expected value, got '{}'", c as char)))
+            }
+            Some(_) => Err(self.err("Unexpected character")),
         }
     }
 
@@ -444,10 +476,10 @@ impl<'a> Parser<'a> {
             "PackedByteArray" => self.parse_packed_byte_array(),
             "PackedStringArray" => self.parse_packed_string_array(),
             "NodePath" | "StringName" => {
-                self.expect(b'(')?;
+                self.expect_ctor_open()?;
                 let arg = self.parse_value()?;
                 self.skip_ws();
-                self.expect(b')')?;
+                self.expect_ctor_close()?;
                 let text = match arg {
                     Variant::String(g) => g.to_string(),
                     _ => {
@@ -465,7 +497,7 @@ impl<'a> Parser<'a> {
             }
             // `RID()` = empty; `RID(n)` = numeric id.
             "RID" => {
-                self.expect(b'(')?;
+                self.expect_ctor_open()?;
                 self.skip_ws();
                 if self.peek() == Some(b')') {
                     self.pos += 1;
@@ -478,13 +510,13 @@ impl<'a> Parser<'a> {
                     _ => return Err(self.err("Expected number as argument or ')'")),
                 };
                 self.skip_ws();
-                self.expect(b')')?;
+                self.expect_ctor_close()?;
                 Ok(Variant::from(core_templates::RID::from_uint64(id)))
             }
             // Upstream parses `Signal()`/`Callable()` as empty
             // values; anything between the parens is an error.
             "Signal" | "Callable" => {
-                self.expect(b'(')?;
+                self.expect_ctor_open()?;
                 self.skip_ws();
                 if self.peek() != Some(b')') {
                     return Err(self.err(&format!("Expected ')' — {canonical}() loads as empty")));
@@ -504,7 +536,7 @@ impl<'a> Parser<'a> {
     /// (upstream `_parse_construct<T>`): empty is allowed here and
     /// rejected by the per-constructor arity check.
     fn parse_numeric_args(&mut self) -> Result<Vec<f64>, ParseError> {
-        self.expect(b'(')?;
+        self.expect_ctor_open()?;
         let mut args = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b')') {
@@ -512,6 +544,9 @@ impl<'a> Parser<'a> {
             return Ok(args);
         }
         loop {
+            if self.peek().is_none() {
+                return Err(self.err("Expected value, got 'EOF'"));
+            }
             let value = self.parse_value()?;
             args.push(self.arg_f64(&value)?);
             self.skip_ws();
@@ -531,7 +566,7 @@ impl<'a> Parser<'a> {
         match v {
             Variant::Float(x) => Ok(*x),
             Variant::Int(x) => Ok(*x as f64),
-            _ => Err(self.err("Expected float in constructor")),
+            _ => Err(self.err("Expected number in constructor")),
         }
     }
 
@@ -793,13 +828,13 @@ impl<'a> Parser<'a> {
     /// `PackedByteArray("base64…")` or a comma list of numbers
     /// (elements cast to `u8` like upstream's `Vector<uint8_t>`).
     fn parse_packed_byte_array(&mut self) -> Result<Variant, ParseError> {
-        self.expect(b'(')?;
+        self.expect_ctor_open()?;
         self.skip_ws();
         match self.peek() {
             Some(b'"') => {
                 let text = self.parse_string()?;
                 self.skip_ws();
-                self.expect(b')')?;
+                self.expect_ctor_close()?;
                 let decoded = base64_decode(text.to_string().as_str())
                     .ok_or_else(|| self.err("Invalid base64-encoded string"))?;
                 Ok(Variant::PackedByteArray(crate::variant::PackedByteArray(
@@ -814,6 +849,19 @@ impl<'a> Parser<'a> {
                     return Ok(Variant::PackedByteArray(crate::variant::PackedByteArray(
                         out,
                     )));
+                }
+                // Upstream: only TK_STRING (base64), TK_NUMBER or a
+                // stor_fix identifier (inf/nan) may follow '(';
+                // anything else reports the base64/list message.
+                let starts_list = matches!(
+                    self.peek(),
+                    Some(c)
+                        if c.is_ascii_digit() || c == b'-' || c.is_ascii_alphabetic() || c == b'_'
+                );
+                if !starts_list {
+                    return Err(
+                        self.err("Expected base64 string, or list of numbers in constructor")
+                    );
                 }
                 loop {
                     let value = self.parse_value()?;
@@ -838,7 +886,7 @@ impl<'a> Parser<'a> {
     /// `PackedStringArray("a", "b", …)` — every element must be a
     /// string (upstream checks `TK_STRING` per element).
     fn parse_packed_string_array(&mut self) -> Result<Variant, ParseError> {
-        self.expect(b'(')?;
+        self.expect_ctor_open()?;
         let mut out = Vec::new();
         self.skip_ws();
         if self.peek() == Some(b')') {
@@ -994,7 +1042,7 @@ impl<'a> Parser<'a> {
         let mut prev: u32 = 0;
         loop {
             let c = match self.peek() {
-                None => return Err(self.err("unterminated string")),
+                None => return Err(self.err("Unterminated string")),
                 Some(c) => c,
             };
             self.pos += 1;
@@ -1116,6 +1164,12 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 break;
             }
+            // Upstream checks `is_eof` at the loop top before the
+            // token fetch, so a truncated array reports the array
+            // context, not a generic value error.
+            if self.peek().is_none() {
+                return Err(self.err("Unexpected EOF while parsing array"));
+            }
             items.push_back(self.parse_value()?);
             self.skip_ws();
             match self.peek() {
@@ -1124,7 +1178,10 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     break;
                 }
-                _ => return Err(self.err("expected `,` or `]` in array")),
+                // After a value only ',' is tolerated ('}' handled
+                // above); EOF after a value lands here as well.
+                None => return Err(self.err("Unexpected EOF while parsing array")),
+                _ => return Err(self.err("Expected ','")),
             }
         }
         Ok(Variant::Array(items))
@@ -1139,6 +1196,9 @@ impl<'a> Parser<'a> {
                 self.pos += 1;
                 break;
             }
+            if self.peek().is_none() {
+                return Err(self.err("Unexpected EOF while parsing dictionary"));
+            }
             let key = self.parse_value()?;
             self.skip_ws();
             self.expect(b':')?;
@@ -1151,7 +1211,8 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     break;
                 }
-                _ => return Err(self.err("expected `,` or `}` in dictionary")),
+                None => return Err(self.err("Unexpected EOF while parsing dictionary")),
+                _ => return Err(self.err("Expected '}' or ','")),
             }
         }
         Ok(Variant::Dictionary(dict))
