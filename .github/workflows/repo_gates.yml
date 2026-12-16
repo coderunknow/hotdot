@@ -1,7 +1,7 @@
 # Repo-specific quality gates that previously ran only in the
 # development sandbox (docs/rust-port/08-ci-and-resources.md):
-# Python file format, codespell, and the 100-column line cap on
-# Rust sources. A separate workflow (rather than another job in
+# Python file format, codespell, the 100-column line cap on Rust
+# sources, gitignore validation, and CODEOWNERS validation. A separate workflow (rather than another job in
 # 🦀 Rust Builds) so docs/script-only changes do not spin up the
 # full Rust matrix, and so cargo jobs keep a cargo-only focus.
 name: 🧹 Repo Gates
@@ -13,12 +13,18 @@ on:
       - '**/*.rs'
       - '**/*.py'
       - 'docs/rust-port/**'
+      - '.gitignore'
+      - '**/.gitignore'
+      - '.github/CODEOWNERS'
       - '.github/workflows/repo_gates.yml'
   pull_request:
     paths:
       - '**/*.rs'
       - '**/*.py'
       - 'docs/rust-port/**'
+      - '.gitignore'
+      - '**/.gitignore'
+      - '.github/CODEOWNERS'
       - '.github/workflows/repo_gates.yml'
   workflow_dispatch:
 
@@ -28,7 +34,7 @@ concurrency:
 
 jobs:
   repo-gates:
-    name: format, spelling, line width
+    name: format, spelling, line width, ignores, owners
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -81,3 +87,30 @@ jobs:
             echo "::error::$ann"
             exit 1
           fi
+      - name: gitignore validation (gitignore_check.sh)
+        # Fails when ignored paths exist in the tree: locally that
+        # means scratch output, in CI (fresh checkout) a tracked
+        # file matching an ignore pattern — the case that would
+        # silently drop it from a future clone. Negated (!) rules
+        # are filtered by the script; verified green on a clean
+        # tree (0 tracked-but-ignored files).
+        shell: bash
+        run: |
+          set +e
+          out=$(bash misc/scripts/gitignore_check.sh 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            ann=$(printf '%s\n' "$out" | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit 1
+          fi
+      - name: CODEOWNERS validation (validate_codeowners.py)
+        # Keeps .github/CODEOWNERS entries pointing at real
+        # reviewers/teams (the script is part of the upstream
+        # tooling already vendored in misc/scripts).
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 misc/scripts/validate_codeowners.py
