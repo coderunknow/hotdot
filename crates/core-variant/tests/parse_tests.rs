@@ -385,6 +385,36 @@ fn parses_packed_array_constructors() {
 }
 
 #[test]
+fn parse_errors_carry_line_and_column() {
+    // Line/column are 1-based and derived from the byte position.
+    // The identifier is consumed first, so the error lands after
+    // `boom` (byte 8): line 3, column 7 within `  boom`.
+    let e = Variant::parse("\n\n  boom").unwrap_err();
+    assert_eq!(e.position, 8);
+    assert_eq!(e.line, 3);
+    assert_eq!(e.column, 7);
+    assert!(e.message.contains("Unexpected identifier"), "{e:?}");
+
+    // Trailing garbage starts a new line: line 2, column 1.
+    let e = Variant::parse("null\nx").unwrap_err();
+    assert_eq!(e.position, 5);
+    assert_eq!(e.line, 2);
+    assert_eq!(e.column, 1);
+
+    // Columns count characters, not bytes: the two 2-byte `é`
+    // chars inside the string push `x` to byte 7 while the
+    // visible column is only 6.
+    let e = Variant::parse("\"éé\" x").unwrap_err();
+    assert_eq!(e.position, 7);
+    assert_eq!(e.line, 1);
+    assert_eq!(e.column, 6);
+
+    // Display follows upstream's "message (line L, column C)" shape.
+    let text = e.to_string();
+    assert!(text.contains("line 1, column 6"), "{text}");
+}
+
+#[test]
 fn parses_upstream_string_hex_escapes() {
     // \uXXXX (4 hex) and \UXXXXXX (6 hex) are the upstream forms;
     // \u{…} remains as a documented extension.

@@ -32,8 +32,7 @@
 //! Deferred to later slices (recorded in the port matrix): scene
 //! attribute/tag grammar, expression operators, UTF-16 surrogate
 //! pair validation inside strings (Rust strings are UTF-8
-//! natively), and line/column error positions (we report a byte
-//! offset). This module is NOT a complete port.
+//! natively). This module is NOT a complete port.
 
 use crate::variant::Variant;
 use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i};
@@ -45,20 +44,31 @@ use std::str::FromStr;
 /// see the module docs for why we cap where upstream does not).
 pub const MAX_PARSE_DEPTH: u32 = 1024;
 
-/// Parse failure with the byte offset where scanning stopped
-/// (upstream `VariantParser::ParseError` carries a message +
-/// line/column; a byte offset is the Rust-side equivalent).
+/// Parse failure with the byte offset where scanning stopped plus
+/// 1-based line/column (upstream `VariantParser::ParseError`
+/// carries message + line/column; the byte offset is kept as the
+/// Rust-side exact locator).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ParseError {
     /// Human-readable failure reason.
     pub message: String,
     /// Byte offset in the input where scanning stopped.
     pub position: usize,
+    /// 1-based line of `position` (counted on `\n`).
+    pub line: usize,
+    /// 1-based column of `position` within its line, counted in
+    /// characters (not bytes, so UTF-8 text reports what editors
+    /// show).
+    pub column: usize,
 }
 
 impl std::fmt::Display for ParseError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{} (byte {})", self.message, self.position)
+        write!(
+            f,
+            "{} (line {}, column {})",
+            self.message, self.line, self.column
+        )
     }
 }
 
@@ -102,11 +112,37 @@ struct Parser<'a> {
     depth: u32,
 }
 
+/// 1-based (line, column) of byte `pos` in `bytes`: lines split
+/// on `\n`, column counted in characters so multi-byte UTF-8
+/// reports the editor-visible column.
+fn line_column(bytes: &[u8], pos: usize) -> (usize, usize) {
+    let head = &bytes[..pos.min(bytes.len())];
+    let line = head.iter().filter(|&&b| b == b'\n').count() + 1;
+    let column = match head.iter().rposition(|&b| b == b'\n') {
+        Some(nl) => {
+            std::str::from_utf8(&head[nl + 1..])
+                .map(|s| s.chars().count())
+                .unwrap_or(head.len() - nl - 1)
+                + 1
+        }
+        None => {
+            std::str::from_utf8(head)
+                .map(|s| s.chars().count())
+                .unwrap_or(head.len())
+                + 1
+        }
+    };
+    (line, column)
+}
+
 impl<'a> Parser<'a> {
     fn err(&self, message: &str) -> ParseError {
+        let (line, column) = line_column(self.bytes, self.pos);
         ParseError {
             message: message.to_string(),
             position: self.pos,
+            line,
+            column,
         }
     }
 
@@ -184,10 +220,7 @@ impl<'a> Parser<'a> {
                     let name = self.ident()?;
                     match name {
                         "inf" => Ok(Variant::from(f64::NEG_INFINITY)),
-                        other => Err(ParseError {
-                            message: format!("Unexpected identifier `-{other}`"),
-                            position: self.pos,
-                        }),
+                        other => Err(self.err(&format!("Unexpected identifier `-{other}`"))),
                     }
                 }
                 _ => Err(self.err("unexpected character `-`")),
@@ -297,10 +330,7 @@ impl<'a> Parser<'a> {
                     Ok(Variant::Callable(crate::variant::CallableStub { id: 0 }))
                 }
             }
-            other => Err(ParseError {
-                message: format!("Unexpected identifier '{other}'"),
-                position: self.pos,
-            }),
+            other => Err(self.err(&format!("Unexpected identifier '{other}'"))),
         }
     }
 
@@ -343,10 +373,7 @@ impl<'a> Parser<'a> {
         if args.len() == n {
             Ok(())
         } else {
-            Err(ParseError {
-                message: format!("Expected {n} arguments for constructor"),
-                position: self.pos,
-            })
+            Err(self.err(&format!("Expected {n} arguments for constructor")))
         }
     }
 
