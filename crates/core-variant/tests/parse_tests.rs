@@ -172,8 +172,8 @@ fn parse_round_trips_stringify_for_supported_values() {
             Variant::String(s) => format!("\"{s}\""),
             other => other.to_string(),
         };
-        let back = Variant::parse(&text)
-            .unwrap_or_else(|e| panic!("parse of {text:?} failed: {e}"));
+        let back =
+            Variant::parse(&text).unwrap_or_else(|e| panic!("parse of {text:?} failed: {e}"));
         assert_eq!(back, v, "round trip of {text:?}");
     }
 }
