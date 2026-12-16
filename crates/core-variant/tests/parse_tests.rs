@@ -398,3 +398,44 @@ fn parses_upstream_string_hex_escapes() {
     let e = Variant::parse(r#""\u12""#).unwrap_err();
     assert!(e.message.contains("hex"), "{e:?}");
 }
+
+#[test]
+fn parse_depth_cap_and_edge_tokens() {
+    // 2000-deep nesting ends in a clean parse error, not a stack
+    // overflow — documented safety deviation (upstream's parser is
+    // uncapped and would recurse until the C++ stack dies). Like
+    // the stringify guard test, the 1024-deep debug walk runs on
+    // a thread with stack headroom.
+    let handle = std::thread::Builder::new()
+        .stack_size(64 << 20)
+        .spawn(|| {
+            let deep = "[".repeat(2000) + &"]".repeat(2000);
+            Variant::parse(&deep).unwrap_err()
+        })
+        .expect("spawn parse thread");
+    let e = handle.join().expect("parse completes");
+    assert!(e.message.contains("recursion"), "{e:?}");
+
+    // Wide-but-shallow siblings are not charged for a previous
+    // child's depth (depth is decremented on exit).
+    let wide = format!("[{}]", vec!["1"; 2000].join(", "));
+    let v = Variant::parse(&wide).unwrap();
+    assert!(matches!(v, Variant::Array(a) if a.size() == 2000));
+
+    // Token edge cases.
+    let e = Variant::parse("+5").unwrap_err();
+    assert!(e.message.contains("unexpected"), "{e:?}");
+    assert_eq!(Variant::parse("1.").unwrap(), Variant::from(1.0));
+    let e = Variant::parse("Vector2()").unwrap_err();
+    assert!(e.message.contains("Expected 2"), "{e:?}");
+    // Constructor arguments must be numbers (upstream
+    // `_parse_construct` rejects non-number tokens).
+    assert!(Variant::parse("Vector2(Vector2(1, 2), 3)").is_err());
+    // Bare '#' falls back to Color() like upstream html().
+    assert_eq!(
+        Variant::parse("#").unwrap(),
+        Variant::from(Color::default())
+    );
+    // Trailing commas are accepted (documented superset).
+    assert!(Variant::parse("[1, 2,]").is_ok());
+}

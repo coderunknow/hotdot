@@ -19,6 +19,16 @@
 //! braced `\u{…}` escapes, and `StringName("…")` (upstream spells
 //! StringName only as `&"…"`).
 //!
+//! Safety deviation (documented): nesting deeper than
+//! [`MAX_PARSE_DEPTH`] is rejected with a parse error. Upstream's
+//! parser has no cap (its `MAX_RECURSION` guards only the Writer
+//! side) and would recurse until the C++ stack dies; Rust frames
+//! are larger, so a public parse API must not crash on hostile
+//! input.
+//!
+//! Trailing commas (`[1, 2,]`) are accepted — upstream's grammar
+//! rejects them; a documented superset on this corner.
+//!
 //! Deferred to later slices (recorded in the port matrix): scene
 //! attribute/tag grammar, expression operators, UTF-16 surrogate
 //! pair validation inside strings (Rust strings are UTF-8
@@ -29,6 +39,11 @@ use crate::variant::Variant;
 use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i};
 use core_string::{GString, NodePath, StringName};
 use std::str::FromStr;
+
+/// Maximum constructor/array/dictionary nesting accepted by
+/// [`parse`] (aligned with upstream's `MAX_RECURSION` = 1024 —
+/// see the module docs for why we cap where upstream does not).
+pub const MAX_PARSE_DEPTH: u32 = 1024;
 
 /// Parse failure with the byte offset where scanning stopped
 /// (upstream `VariantParser::ParseError` carries a message +
@@ -58,6 +73,7 @@ pub fn parse(text: &str) -> Result<Variant, ParseError> {
     let mut p = Parser {
         bytes: text.as_bytes(),
         pos: 0,
+        depth: 0,
     };
     p.skip_ws();
     let value = p.parse_value()?;
@@ -79,6 +95,11 @@ impl Variant {
 struct Parser<'a> {
     bytes: &'a [u8],
     pos: usize,
+    /// Current nesting depth of `parse_value` (see
+    /// [`MAX_PARSE_DEPTH`]); incremented on entry, decremented on
+    /// exit so sibling values are not charged for a previous
+    /// child's depth.
+    depth: u32,
 }
 
 impl<'a> Parser<'a> {
@@ -122,6 +143,17 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_value(&mut self) -> Result<Variant, ParseError> {
+        self.depth += 1;
+        if self.depth > MAX_PARSE_DEPTH {
+            self.depth -= 1;
+            return Err(self.err("maximum parse recursion depth reached"));
+        }
+        let result = self.parse_value_inner();
+        self.depth -= 1;
+        result
+    }
+
+    fn parse_value_inner(&mut self) -> Result<Variant, ParseError> {
         self.skip_ws();
         match self.peek() {
             None => Err(self.err("unexpected end of input")),
@@ -718,14 +750,14 @@ impl<'a> Parser<'a> {
         }
         let mut is_float = false;
         if self.peek() == Some(b'.') {
-            // Only a float if digits follow the dot (`1.foo` is
-            // not valid — upstream tokenizes `.name` separately).
-            if matches!(self.bytes.get(self.pos + 1), Some(c) if c.is_ascii_digit()) {
-                is_float = true;
+            // Any dot after digits enters the decimal state —
+            // upstream's tokenizer does not require a digit after
+            // the dot (`1.` is the float 1.0; `1.foo` leaves
+            // `foo` as trailing garbage for the caller).
+            is_float = true;
+            self.pos += 1;
+            while matches!(self.peek(), Some(c) if c.is_ascii_digit()) {
                 self.pos += 1;
-                while matches!(self.peek(), Some(c) if c.is_ascii_digit()) {
-                    self.pos += 1;
-                }
             }
         }
         if matches!(self.peek(), Some(b'e' | b'E')) {
