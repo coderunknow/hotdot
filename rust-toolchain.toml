@@ -1,0 +1,10 @@
+# CI/sandbox toolchain parity. The pre-commit battery is verified
+# on rustc 1.99.0 (b940084d7, 2026-09-28); pinning CI to the same
+# release means fmt/clippy/test results cannot diverge by toolchain
+# version (observed 2026-12-16: runner-stable clippy did not flag
+# needless_range_loop sites that 1.99.0 did). rustup-managed
+# cargo (CI) auto-installs this; the sandbox's raw cargo binary
+# ignores this file and is already 1.99.0.
+[toolchain]
+channel = "1.99.0"
+components = ["rustfmt", "clippy"]
