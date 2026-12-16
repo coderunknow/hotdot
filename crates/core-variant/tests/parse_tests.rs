@@ -2,7 +2,7 @@
 //! upstream `variant_parser`: scalars, strings, arrays,
 //! dictionaries, and the Vector/Color constructors.
 
-use core_math::{Color, Vector2, Vector3i, Vector4};
+use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4};
 use core_variant::variant::Variant;
 use core_variant::{Array, Dictionary};
 
@@ -94,15 +94,13 @@ fn parses_vector_and_color_constructors() {
         Variant::parse("Vector4(1, 2, 3, 4)").unwrap(),
         Variant::from(Vector4::new(1.0, 2.0, 3.0, 4.0))
     );
-    // Color(r, g, b) defaults alpha to 1 (upstream).
-    assert_eq!(
-        Variant::parse("Color(1, 0, 0)").unwrap(),
-        Variant::from(Color::new(1.0, 0.0, 0.0, 1.0))
-    );
+    // Upstream requires exactly 4 Color arguments (no alpha default).
     assert_eq!(
         Variant::parse("Color(0.5, 0, 0, 0.25)").unwrap(),
         Variant::from(Color::new(0.5, 0.0, 0.0, 0.25))
     );
+    let e = Variant::parse("Color(1, 0, 0)").unwrap_err();
+    assert!(e.message.contains("Expected 4 arguments"), "{e:?}");
 }
 
 #[test]
@@ -124,11 +122,12 @@ fn parse_errors_carry_position_and_reason() {
     assert!(e.message.contains("end of input"), "{e:?}");
     let e = Variant::parse("[1, 2").unwrap_err();
     assert!(e.message.contains("expected"), "{e:?}");
-    // Slice-7a/7b deferrals surface as Unsupported-style messages.
-    let e = Variant::parse("RID(5)").unwrap_err();
-    assert!(e.message.contains("unsupported"), "{e:?}");
-    let e = Variant::parse("Basis(1, 0, 0, 0, 1, 0, 0, 0, 1)").unwrap_err();
-    assert!(e.message.contains("unsupported"), "{e:?}");
+    // Unknown identifiers still fail with the upstream-style message.
+    let e = Variant::parse("Foo(1)").unwrap_err();
+    assert!(e.message.contains("Unexpected identifier"), "{e:?}");
+    // Signal()/Callable() load as empty; anything else errors.
+    let e = Variant::parse("Signal(1)").unwrap_err();
+    assert!(e.message.contains("Expected ')'"), "{e:?}");
 }
 
 #[test]
@@ -190,5 +189,212 @@ fn parses_stringname_and_nodepath_constructors() {
     );
     // Wrong argument type is a parse error, not a panic.
     let e = Variant::parse("NodePath(5)").unwrap_err();
-    assert!(e.message.contains("string argument"), "{e:?}");
+    assert!(e.message.contains("Expected string"), "{e:?}");
+}
+
+// ---------------------------------------------------------------------------
+// slice 7b: full constructor set, literals, prefixes, packed arrays
+// ---------------------------------------------------------------------------
+
+#[test]
+fn parses_extended_scalar_literals() {
+    assert_eq!(Variant::parse("nil").unwrap(), Variant::Nil);
+    assert_eq!(Variant::parse("inf").unwrap(), Variant::from(f64::INFINITY));
+    assert_eq!(
+        Variant::parse("-inf").unwrap(),
+        Variant::from(f64::NEG_INFINITY)
+    );
+    assert_eq!(
+        Variant::parse("inf_neg").unwrap(),
+        Variant::from(f64::NEG_INFINITY)
+    );
+    let nan = Variant::parse("nan").unwrap();
+    assert!(matches!(nan, Variant::Float(x) if x.is_nan()));
+}
+
+#[test]
+fn parses_hex_color_literals() {
+    // Color::html rules: 6 digits = bytes, 3 = nibbles, 8 = +alpha.
+    assert_eq!(
+        Variant::parse("#ff0000").unwrap(),
+        Variant::from(Color::new(1.0, 0.0, 0.0, 1.0))
+    );
+    assert_eq!(
+        Variant::parse("#f00").unwrap(),
+        Variant::from(Color::new(1.0, 0.0, 0.0, 1.0))
+    );
+    assert_eq!(
+        Variant::parse("#0000ff80").unwrap(),
+        Variant::from(Color::new(0.0, 0.0, 1.0, 128.0 / 255.0))
+    );
+    // Invalid digit counts fall back to Color() like upstream html().
+    assert_eq!(
+        Variant::parse("#12345").unwrap(),
+        Variant::from(Color::default())
+    );
+}
+
+#[test]
+fn parses_stringname_prefix_literals() {
+    assert_eq!(
+        Variant::parse(r#"&"nm""#).unwrap(),
+        Variant::from(core_string::StringName::from_str("nm"))
+    );
+    // 3.x compatibility spelling.
+    assert_eq!(
+        Variant::parse(r#"@"nm""#).unwrap(),
+        Variant::from(core_string::StringName::from_str("nm"))
+    );
+    let e = Variant::parse("&x").unwrap_err();
+    assert!(e.message.contains("Expected"), "{e:?}");
+}
+
+#[test]
+fn parses_math_and_transform_constructors() {
+    use core_math::{
+        Basis, Plane, Projection, Quaternion, Rect2, Rect2i, Transform2D, Transform3D, AABB,
+    };
+    assert_eq!(
+        Variant::parse("Rect2(1, 2, 3, 4)").unwrap(),
+        Variant::from(Rect2::new(Vector2::new(1.0, 2.0), Vector2::new(3.0, 4.0)))
+    );
+    assert_eq!(
+        Variant::parse("Rect2i(1, 2, 3, 4)").unwrap(),
+        Variant::from(Rect2i::new(Vector2i::new(1, 2), Vector2i::new(3, 4)))
+    );
+    assert_eq!(
+        Variant::parse("Plane(0, 1, 0, 5)").unwrap(),
+        Variant::from(Plane::new(Vector3::new(0.0, 1.0, 0.0), 5.0))
+    );
+    assert_eq!(
+        Variant::parse("Quaternion(0, 0, 0, 1)").unwrap(),
+        Variant::from(Quaternion::new(0.0, 0.0, 0.0, 1.0))
+    );
+    assert_eq!(
+        Variant::parse("AABB(0, 0, 0, 1, 1, 1)").unwrap(),
+        Variant::from(AABB::new(Vector3::ZERO, Vector3::new(1.0, 1.0, 1.0)))
+    );
+    assert_eq!(
+        Variant::parse("Basis(1, 0, 0, 0, 1, 0, 0, 0, 1)").unwrap(),
+        Variant::from(Basis::default())
+    );
+    assert_eq!(
+        Variant::parse("Transform2D(1, 0, 0, 1, 0, 0)").unwrap(),
+        Variant::from(Transform2D::IDENTITY)
+    );
+    assert_eq!(
+        Variant::parse("Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)").unwrap(),
+        Variant::from(Transform3D::default())
+    );
+    assert_eq!(
+        Variant::parse("Projection(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)").unwrap(),
+        Variant::from(Projection::default())
+    );
+    // Compat aliases collapse to the canonical constructors.
+    assert_eq!(
+        Variant::parse("Quat(0, 0, 0, 1)").unwrap(),
+        Variant::parse("Quaternion(0, 0, 0, 1)").unwrap()
+    );
+    assert_eq!(
+        Variant::parse("Transform(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)").unwrap(),
+        Variant::parse("Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)").unwrap()
+    );
+    // Arity errors carry the upstream message.
+    let e = Variant::parse("Plane(1, 2, 3)").unwrap_err();
+    assert!(e.message.contains("Expected 4 arguments"), "{e:?}");
+}
+
+#[test]
+fn parses_rid_signal_and_callable() {
+    use core_templates::RID;
+    assert_eq!(
+        Variant::parse("RID()").unwrap(),
+        Variant::from(RID::from_uint64(0))
+    );
+    assert_eq!(
+        Variant::parse("RID(42)").unwrap(),
+        Variant::from(RID::from_uint64(42))
+    );
+    let s = Variant::parse("Signal()").unwrap();
+    assert!(matches!(s, Variant::Signal(stub) if stub.id == 0));
+    let c = Variant::parse("Callable()").unwrap();
+    assert!(matches!(c, Variant::Callable(stub) if stub.id == 0));
+}
+
+#[test]
+fn parses_packed_array_constructors() {
+    // Flat numeric lists (element-width chunking for vectors/colors).
+    assert_eq!(
+        Variant::parse("PackedByteArray(1, 2, 255)").unwrap(),
+        Variant::PackedByteArray(core_variant::variant::PackedByteArray(vec![1, 2, 255]))
+    );
+    assert_eq!(
+        Variant::parse("PackedInt32Array(1, -2)").unwrap(),
+        Variant::PackedInt32Array(core_variant::variant::PackedInt32Array(vec![1, -2]))
+    );
+    assert_eq!(
+        Variant::parse("PackedFloat64Array(1.5, 2.5)").unwrap(),
+        Variant::PackedFloat64Array(core_variant::variant::PackedFloat64Array(vec![1.5, 2.5]))
+    );
+    assert_eq!(
+        Variant::parse("PackedStringArray(\"a\", \"b\")").unwrap(),
+        Variant::PackedStringArray(core_variant::variant::PackedStringArray(vec![
+            core_string::GString::from("a"),
+            core_string::GString::from("b"),
+        ]))
+    );
+    // Vector arrays chunk by width; a trailing partial group is
+    // dropped exactly like upstream's integer division.
+    assert_eq!(
+        Variant::parse("PackedVector2Array(1, 2, 3, 4, 9)").unwrap(),
+        Variant::PackedVector2Array(core_variant::variant::PackedVector2Array(vec![
+            Vector2::new(1.0, 2.0),
+            Vector2::new(3.0, 4.0),
+        ]))
+    );
+    assert_eq!(
+        Variant::parse("PackedColorArray(1, 0, 0, 1)").unwrap(),
+        Variant::PackedColorArray(core_variant::variant::PackedColorArray(vec![Color::new(
+            1.0, 0.0, 0.0, 1.0
+        )]))
+    );
+    // Base64 single-string form for PackedByteArray (upstream
+    // `_parse_byte_array`): "AQID" = [1, 2, 3].
+    assert_eq!(
+        Variant::parse(r#"PackedByteArray("AQID")"#).unwrap(),
+        Variant::PackedByteArray(core_variant::variant::PackedByteArray(vec![1, 2, 3]))
+    );
+    let e = Variant::parse(r#"PackedByteArray("!!!")"#).unwrap_err();
+    assert!(e.message.contains("base64"), "{e:?}");
+    // Compat alias.
+    assert_eq!(
+        Variant::parse("ByteArray(7)").unwrap(),
+        Variant::parse("PackedByteArray(7)").unwrap()
+    );
+}
+
+#[test]
+fn parses_upstream_string_hex_escapes() {
+    // \uXXXX (4 hex) and \UXXXXXX (6 hex) are the upstream forms;
+    // \u{…} remains as a documented extension.
+    assert_eq!(
+        Variant::parse(r#""\u00e9""#).unwrap(),
+        Variant::from(core_string::GString::from("é"))
+    );
+    assert_eq!(
+        Variant::parse(r#""\U01F600""#).unwrap(),
+        Variant::from(core_string::GString::from("😀"))
+    );
+    assert_eq!(
+        Variant::parse(r#""\u{1F600}""#).unwrap(),
+        Variant::from(core_string::GString::from("\u{1F600}"))
+    );
+    // Unknown escapes keep the raw character (upstream default).
+    assert_eq!(
+        Variant::parse(r#""a\qb""#).unwrap(),
+        Variant::from(core_string::GString::from("aqb"))
+    );
+    // Malformed hex is an error.
+    let e = Variant::parse(r#""\u12""#).unwrap_err();
+    assert!(e.message.contains("hex"), "{e:?}");
 }

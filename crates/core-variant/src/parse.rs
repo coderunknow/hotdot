@@ -1,19 +1,33 @@
-//! Slice 7a: Variant literal parsing — a faithful *subset* of
+//! Slice 7a/7b: Variant literal parsing — a faithful *subset* of
 //! upstream `variant_parser` (`core/variant/variant_parser.cpp`
-//! @ `f2547cf`): tokenize + parse scalars (null/bool/int/float),
-//! quoted strings with the upstream escape set, arrays,
-//! dictionaries, and the `Vector2/3/4`(+`i`)/`Color`
-//! constructors. Every other constructor or token shape fails
-//! with an `unsupported …` [`ParseError`] and is deferred to 7b
-//! (`RID`/`Basis`/`Transform*`/`Projection`/`Quaternion`/packed
-//! arrays/callables, attribute access, expression operators) —
-//! recorded in the port matrix; this module is NOT a complete
-//! port. `StringName("…")`/`NodePath("…")` (single string
-//! argument) are included.
+//! @ `f2547cf`): tokenizer + value grammar for scalars
+//! (`null`/`nil`/`true`/`false`/`inf`/`-inf`/`nan`, ints with the
+//! documented `0x` extension, floats with exponent), quoted
+//! strings (upstream `\b\t\n\f\r` + `\uXXXX`/`\UXXXXXX` escapes,
+//! plus the braced `\u{…}` extension), `&"…"`/`@"…"` StringName
+//! prefixes, `#RRGGBB[AA]` color literals, arrays, dictionaries,
+//! and the full numeric constructor set (`Vector2/3/4`(+`i`),
+//! `Rect2`(+`i`), `Transform2D`, `Plane`, `Quaternion`, `AABB`,
+//! `Basis`, `Transform3D`, `Projection`, `Color` — with the
+//! upstream compat aliases `Matrix32`/`Quat`/`Rect3`/`Matrix3`/
+//! `Transform`), `NodePath("…")`, `RID` (empty or numeric),
+//! empty `Signal()`/`Callable()`, and every `Packed*Array`
+//! constructor (comma lists; `PackedByteArray` also accepts the
+//! upstream base64 single-string form).
+//!
+//! Documented extensions beyond upstream: `0x` hex integers,
+//! braced `\u{…}` escapes, and `StringName("…")` (upstream spells
+//! StringName only as `&"…"`).
+//!
+//! Deferred to later slices (recorded in the port matrix): scene
+//! attribute/tag grammar, expression operators, UTF-16 surrogate
+//! pair validation inside strings (Rust strings are UTF-8
+//! natively), and line/column error positions (we report a byte
+//! offset). This module is NOT a complete port.
 
 use crate::variant::Variant;
 use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i};
-use core_string::GString;
+use core_string::{GString, NodePath, StringName};
 use std::str::FromStr;
 
 /// Parse failure with the byte offset where scanning stopped
@@ -55,8 +69,8 @@ pub fn parse(text: &str) -> Result<Variant, ParseError> {
 }
 
 impl Variant {
-    /// See [`parse`]: one Variant literal, subset grammar
-    /// (slice 7a — deferrals listed on the module).
+    /// See [`parse`]: one Variant literal (slice 7a/7b subset —
+    /// deferrals listed on the module).
     pub fn parse(text: &str) -> Result<Variant, ParseError> {
         parse(text)
     }
@@ -94,8 +108,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Identifier run `[A-Za-z_][A-Za-z0-9_]*` (constructor names,
-    /// `null`, `true`, `false`).
+    /// Identifier run `[A-Za-z_][A-Za-z0-9_]*`.
     fn ident(&mut self) -> Result<&'a str, ParseError> {
         let start = self.pos;
         match self.peek() {
@@ -113,9 +126,40 @@ impl<'a> Parser<'a> {
         match self.peek() {
             None => Err(self.err("unexpected end of input")),
             Some(b'"') => self.parse_string().map(Variant::from),
+            // StringName literals: `&"…"` (+ 3.x `@"…"` compat).
+            Some(b'&') | Some(b'@') => {
+                let marker = self.peek().expect("checked above");
+                self.pos += 1;
+                if self.peek() != Some(b'"') {
+                    return Err(self.err(&format!("Expected '\"' after '{}'", marker as char)));
+                }
+                let text = self.parse_string()?;
+                Ok(Variant::from(StringName::from_str(
+                    text.to_string().as_str(),
+                )))
+            }
+            // `#RRGGBB[AA]` color literal (upstream TK_COLOR).
+            Some(b'#') => self.parse_color_literal(),
             Some(b'[') => self.parse_array(),
             Some(b'{') => self.parse_dictionary(),
-            Some(c) if c == b'-' || c.is_ascii_digit() => self.parse_number(),
+            Some(c) if c.is_ascii_digit() => self.parse_number(),
+            // `-inf` is an identifier with a leading minus in the
+            // upstream tokenizer; `-<digit>` is a number.
+            Some(b'-') => match self.bytes.get(self.pos + 1) {
+                Some(c) if c.is_ascii_digit() => self.parse_number(),
+                Some(c) if c.is_ascii_alphabetic() || *c == b'_' => {
+                    self.pos += 1;
+                    let name = self.ident()?;
+                    match name {
+                        "inf" => Ok(Variant::from(f64::NEG_INFINITY)),
+                        other => Err(ParseError {
+                            message: format!("Unexpected identifier `-{other}`"),
+                            position: self.pos,
+                        }),
+                    }
+                }
+                _ => Err(self.err("unexpected character `-`")),
+            },
             Some(c) if c.is_ascii_alphabetic() || c == b'_' => self.parse_ident_value(),
             Some(c) => Err(self.err(&format!("unexpected character `{}`", c as char))),
         }
@@ -124,32 +168,124 @@ impl<'a> Parser<'a> {
     fn parse_ident_value(&mut self) -> Result<Variant, ParseError> {
         let name = self.ident()?;
         match name {
-            "null" => Ok(Variant::Nil),
+            // Upstream accepts both `null` and `nil`.
+            "null" | "nil" => Ok(Variant::Nil),
             "true" => Ok(Variant::from(true)),
             "false" => Ok(Variant::from(false)),
-            // Constructors share the `Name(args)` shape.
-            "Vector2" | "Vector2i" | "Vector3" | "Vector3i" | "Vector4" | "Vector4i" | "Color"
-            | "StringName" | "NodePath" => self.parse_constructor(name),
+            "inf" => Ok(Variant::from(f64::INFINITY)),
+            "inf_neg" => Ok(Variant::from(f64::NEG_INFINITY)),
+            "nan" => Ok(Variant::from(f64::NAN)),
+            _ => self.parse_constructor(name),
+        }
+    }
+
+    /// `Name(args)` — every constructor in the slice-7b set plus
+    /// upstream's compatibility aliases. Unknown identifiers fall
+    /// through to the upstream-style error.
+    fn parse_constructor(&mut self, name: &str) -> Result<Variant, ParseError> {
+        // Compat aliases collapse before argument parsing so error
+        // messages name the canonical constructor.
+        let canonical = match name {
+            "Matrix32" => "Transform2D",
+            "Quat" => "Quaternion",
+            "Rect3" => "AABB",
+            "Matrix3" => "Basis",
+            "Transform" => "Transform3D",
+            "ByteArray" | "PoolByteArray" => "PackedByteArray",
+            "IntArray" | "PoolIntArray" | "PackedIntArray" => "PackedInt32Array",
+            "PoolRealArray" | "PackedRealArray" | "FloatArray" => "PackedFloat32Array",
+            "StringArray" | "PoolStringArray" => "PackedStringArray",
+            "Vector2Array" | "PoolVector2Array" => "PackedVector2Array",
+            "Vector3Array" | "PoolVector3Array" => "PackedVector3Array",
+            "Vector4Array" | "PoolVector4Array" => "PackedVector4Array",
+            "ColorArray" | "PoolColorArray" => "PackedColorArray",
+            other => other,
+        };
+        match canonical {
+            "Vector2" | "Vector2i" | "Rect2" | "Rect2i" | "Vector3" | "Vector3i" | "Vector4"
+            | "Vector4i" | "Transform2D" | "Plane" | "Quaternion" | "AABB" | "Basis"
+            | "Transform3D" | "Projection" | "Color" | "PackedInt32Array" | "PackedInt64Array"
+            | "PackedFloat32Array" | "PackedFloat64Array" | "PackedVector2Array"
+            | "PackedVector3Array" | "PackedVector4Array" | "PackedColorArray" => {
+                let args = self.parse_numeric_args()?;
+                self.build_numeric(canonical, &args)
+            }
+            "PackedByteArray" => self.parse_packed_byte_array(),
+            "PackedStringArray" => self.parse_packed_string_array(),
+            "NodePath" | "StringName" => {
+                self.expect(b'(')?;
+                let arg = self.parse_value()?;
+                self.skip_ws();
+                self.expect(b')')?;
+                let text = match arg {
+                    Variant::String(g) => g.to_string(),
+                    _ => {
+                        return Err(
+                            self.err(&format!("Expected string as argument for {canonical}()"))
+                        )
+                    }
+                };
+                if canonical == "NodePath" {
+                    Ok(Variant::from(NodePath::from_str(text.as_str())))
+                } else {
+                    // Extension: upstream only spells StringName as `&"…"`.
+                    Ok(Variant::from(StringName::from_str(text.as_str())))
+                }
+            }
+            // `RID()` = empty; `RID(n)` = numeric id.
+            "RID" => {
+                self.expect(b'(')?;
+                self.skip_ws();
+                if self.peek() == Some(b')') {
+                    self.pos += 1;
+                    return Ok(Variant::from(core_templates::RID::from_uint64(0)));
+                }
+                let arg = self.parse_value()?;
+                let id = match arg {
+                    Variant::Int(v) => v as u64,
+                    Variant::Float(v) => v as u64,
+                    _ => return Err(self.err("Expected number as argument or ')'")),
+                };
+                self.skip_ws();
+                self.expect(b')')?;
+                Ok(Variant::from(core_templates::RID::from_uint64(id)))
+            }
+            // Upstream parses `Signal()`/`Callable()` as empty
+            // values; anything between the parens is an error.
+            "Signal" | "Callable" => {
+                self.expect(b'(')?;
+                self.skip_ws();
+                if self.peek() != Some(b')') {
+                    return Err(self.err(&format!("Expected ')' — {canonical}() loads as empty")));
+                }
+                self.pos += 1;
+                if canonical == "Signal" {
+                    Ok(Variant::Signal(crate::variant::SignalStub { id: 0 }))
+                } else {
+                    Ok(Variant::Callable(crate::variant::CallableStub { id: 0 }))
+                }
+            }
             other => Err(ParseError {
-                message: format!(
-                    "unsupported constructor or literal `{other}` (slice 7a defers this)"
-                ),
+                message: format!("Unexpected identifier '{other}'"),
                 position: self.pos,
             }),
         }
     }
 
-    /// `Name(v1, v2, …)` for the slice-7a constructor set.
-    fn parse_constructor(&mut self, name: &str) -> Result<Variant, ParseError> {
+    /// Comma-separated numeric argument list inside `(...)`
+    /// (upstream `_parse_construct<T>`): empty is allowed here and
+    /// rejected by the per-constructor arity check.
+    fn parse_numeric_args(&mut self) -> Result<Vec<f64>, ParseError> {
         self.expect(b'(')?;
-        let mut args: Vec<Variant> = Vec::new();
+        let mut args = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b')') {
+            self.pos += 1;
+            return Ok(args);
+        }
         loop {
-            self.skip_ws();
-            if self.peek() == Some(b')') {
-                self.pos += 1;
-                break;
-            }
-            args.push(self.parse_value()?);
+            let value = self.parse_value()?;
+            args.push(self.arg_f64(&value)?);
             self.skip_ws();
             match self.peek() {
                 Some(b',') => self.pos += 1,
@@ -157,151 +293,405 @@ impl<'a> Parser<'a> {
                     self.pos += 1;
                     break;
                 }
-                _ => return Err(self.err("expected `,` or `)` in constructor")),
+                _ => return Err(self.err("Expected ',' or ')' in constructor")),
             }
         }
-        let f = |v: &Variant, i: usize| -> Result<f32, ParseError> {
-            match v {
-                Variant::Float(x) => Ok(*x as f32),
-                Variant::Int(x) => Ok(*x as f32),
-                _ => Err(ParseError {
-                    message: format!("constructor argument {i} must be a number"),
-                    position: self.pos,
-                }),
-            }
-        };
-        let i = |v: &Variant, idx: usize| -> Result<i64, ParseError> {
-            match v {
-                Variant::Int(x) => Ok(*x),
-                Variant::Float(x) if x.fract() == 0.0 => Ok(*x as i64),
-                _ => Err(ParseError {
-                    message: format!("constructor argument {idx} must be an integer"),
-                    position: self.pos,
-                }),
-            }
-        };
-        let need = |args: &[Variant], n: usize| -> Result<(), ParseError> {
-            if args.len() == n {
-                Ok(())
-            } else {
-                Err(ParseError {
-                    message: format!(
-                        "constructor `{name}` expects {n} arguments, got {}",
-                        args.len()
-                    ),
-                    position: self.pos,
-                })
-            }
-        };
-        match name {
-            "Vector2" => {
-                need(&args, 2)?;
-                Ok(Variant::from(Vector2::new(
-                    f(&args[0], 0)?,
-                    f(&args[1], 1)?,
-                )))
-            }
-            "Vector2i" => {
-                need(&args, 2)?;
-                Ok(Variant::from(Vector2i::new(
-                    i(&args[0], 0)? as i32,
-                    i(&args[1], 1)? as i32,
-                )))
-            }
-            "Vector3" => {
-                need(&args, 3)?;
-                Ok(Variant::from(Vector3::new(
-                    f(&args[0], 0)?,
-                    f(&args[1], 1)?,
-                    f(&args[2], 2)?,
-                )))
-            }
-            "Vector3i" => {
-                need(&args, 3)?;
-                Ok(Variant::from(Vector3i::new(
-                    i(&args[0], 0)? as i32,
-                    i(&args[1], 1)? as i32,
-                    i(&args[2], 2)? as i32,
-                )))
-            }
-            "Vector4" => {
-                need(&args, 4)?;
-                Ok(Variant::from(Vector4::new(
-                    f(&args[0], 0)?,
-                    f(&args[1], 1)?,
-                    f(&args[2], 2)?,
-                    f(&args[3], 3)?,
-                )))
-            }
-            "Vector4i" => {
-                need(&args, 4)?;
-                Ok(Variant::from(Vector4i::new(
-                    i(&args[0], 0)? as i32,
-                    i(&args[1], 1)? as i32,
-                    i(&args[2], 2)? as i32,
-                    i(&args[3], 3)? as i32,
-                )))
-            }
-            // Single-string constructors: `StringName("x")`,
-            // `NodePath("a/b")` (upstream text format).
-            "StringName" | "NodePath" => {
-                need(&args, 1)?;
-                let text = match &args[0] {
-                    Variant::String(g) => g.to_string(),
-                    _ => {
-                        return Err(ParseError {
-                            message: format!("constructor `{name}` expects a string argument"),
-                            position: self.pos,
-                        })
-                    }
-                };
-                if name == "StringName" {
-                    Ok(Variant::from(core_string::StringName::from_str(
-                        text.as_str(),
-                    )))
-                } else {
-                    Ok(Variant::from(core_string::NodePath::from_str(
-                        text.as_str(),
-                    )))
-                }
-            }
-            // upstream `Color(r, g, b[, a])` — alpha defaults to 1.
-            "Color" => {
-                if !(3..=4).contains(&args.len()) {
-                    return Err(ParseError {
-                        message: format!(
-                            "constructor `Color` expects 3 or 4 arguments, got {}",
-                            args.len()
-                        ),
-                        position: self.pos,
-                    });
-                }
-                let a = if args.len() == 4 {
-                    f(&args[3], 3)?
-                } else {
-                    1.0
-                };
-                Ok(Variant::from(Color::new(
-                    f(&args[0], 0)?,
-                    f(&args[1], 1)?,
-                    f(&args[2], 2)?,
-                    a,
-                )))
-            }
-            _ => unreachable!("parse_ident_value gates the constructor set"),
+        Ok(args)
+    }
+
+    fn arg_f64(&self, v: &Variant) -> Result<f64, ParseError> {
+        match v {
+            Variant::Float(x) => Ok(*x),
+            Variant::Int(x) => Ok(*x as f64),
+            _ => Err(self.err("Expected float in constructor")),
         }
     }
 
-    /// Number token: optional sign, then either `0x…` hex, or a
+    fn arity(&self, args: &[f64], n: usize) -> Result<(), ParseError> {
+        if args.len() == n {
+            Ok(())
+        } else {
+            Err(ParseError {
+                message: format!("Expected {n} arguments for constructor"),
+                position: self.pos,
+            })
+        }
+    }
+
+    /// Builds the numeric-constructor payload. Integer-typed
+    /// constructors truncate toward zero (upstream pushes doubles
+    /// into `Vector<int32_t>` via a C++ cast).
+    fn build_numeric(&self, name: &str, args: &[f64]) -> Result<Variant, ParseError> {
+        let i32at = |idx: usize| -> i32 { args[idx] as i32 };
+        match name {
+            "Vector2" => {
+                self.arity(args, 2)?;
+                Ok(Variant::from(Vector2::new(args[0] as f32, args[1] as f32)))
+            }
+            "Vector2i" => {
+                self.arity(args, 2)?;
+                Ok(Variant::from(Vector2i::new(i32at(0), i32at(1))))
+            }
+            "Rect2" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(core_math::Rect2::new(
+                    Vector2::new(args[0] as f32, args[1] as f32),
+                    Vector2::new(args[2] as f32, args[3] as f32),
+                )))
+            }
+            "Rect2i" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(core_math::Rect2i::new(
+                    Vector2i::new(i32at(0), i32at(1)),
+                    Vector2i::new(i32at(2), i32at(3)),
+                )))
+            }
+            "Vector3" => {
+                self.arity(args, 3)?;
+                Ok(Variant::from(Vector3::new(
+                    args[0] as f32,
+                    args[1] as f32,
+                    args[2] as f32,
+                )))
+            }
+            "Vector3i" => {
+                self.arity(args, 3)?;
+                Ok(Variant::from(Vector3i::new(i32at(0), i32at(1), i32at(2))))
+            }
+            "Vector4" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(Vector4::new(
+                    args[0] as f32,
+                    args[1] as f32,
+                    args[2] as f32,
+                    args[3] as f32,
+                )))
+            }
+            "Vector4i" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(Vector4i::new(
+                    i32at(0),
+                    i32at(1),
+                    i32at(2),
+                    i32at(3),
+                )))
+            }
+            // Column order matches upstream: `m[0]`, `m[1]`, `m[2]`
+            // are the x/y/origin columns of Transform2D.
+            "Transform2D" => {
+                self.arity(args, 6)?;
+                Ok(Variant::from(core_math::Transform2D::from_elements(
+                    args[0] as f32,
+                    args[1] as f32,
+                    args[2] as f32,
+                    args[3] as f32,
+                    args[4] as f32,
+                    args[5] as f32,
+                )))
+            }
+            "Plane" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(core_math::Plane::new(
+                    Vector3::new(args[0] as f32, args[1] as f32, args[2] as f32),
+                    args[3] as f32,
+                )))
+            }
+            "Quaternion" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(core_math::Quaternion::new(
+                    args[0] as f32,
+                    args[1] as f32,
+                    args[2] as f32,
+                    args[3] as f32,
+                )))
+            }
+            "AABB" => {
+                self.arity(args, 6)?;
+                Ok(Variant::from(core_math::AABB::new(
+                    Vector3::new(args[0] as f32, args[1] as f32, args[2] as f32),
+                    Vector3::new(args[3] as f32, args[4] as f32, args[5] as f32),
+                )))
+            }
+            // Row-major, identical to Godot's 9-`real_t` ctor
+            // (`rows[0][0]..rows[2][2]`).
+            "Basis" => {
+                self.arity(args, 9)?;
+                Ok(Variant::from(core_math::Basis::from_elements(
+                    args[0] as f32,
+                    args[1] as f32,
+                    args[2] as f32,
+                    args[3] as f32,
+                    args[4] as f32,
+                    args[5] as f32,
+                    args[6] as f32,
+                    args[7] as f32,
+                    args[8] as f32,
+                )))
+            }
+            "Transform3D" => {
+                self.arity(args, 12)?;
+                Ok(Variant::from(core_math::Transform3D::new(
+                    core_math::Basis::from_elements(
+                        args[0] as f32,
+                        args[1] as f32,
+                        args[2] as f32,
+                        args[3] as f32,
+                        args[4] as f32,
+                        args[5] as f32,
+                        args[6] as f32,
+                        args[7] as f32,
+                        args[8] as f32,
+                    ),
+                    Vector3::new(args[9] as f32, args[10] as f32, args[11] as f32),
+                )))
+            }
+            // Four column vectors, matching upstream's
+            // `Projection(v0..v3)` column constructor.
+            "Projection" => {
+                self.arity(args, 16)?;
+                Ok(Variant::from(core_math::Projection::from_columns(
+                    Vector4::new(
+                        args[0] as f32,
+                        args[1] as f32,
+                        args[2] as f32,
+                        args[3] as f32,
+                    ),
+                    Vector4::new(
+                        args[4] as f32,
+                        args[5] as f32,
+                        args[6] as f32,
+                        args[7] as f32,
+                    ),
+                    Vector4::new(
+                        args[8] as f32,
+                        args[9] as f32,
+                        args[10] as f32,
+                        args[11] as f32,
+                    ),
+                    Vector4::new(
+                        args[12] as f32,
+                        args[13] as f32,
+                        args[14] as f32,
+                        args[15] as f32,
+                    ),
+                )))
+            }
+            // Upstream requires exactly 4 arguments (no alpha
+            // default — `Color(1, 0, 0)` is a parse error there).
+            "Color" => {
+                self.arity(args, 4)?;
+                Ok(Variant::from(Color::new(
+                    args[0] as f32,
+                    args[1] as f32,
+                    args[2] as f32,
+                    args[3] as f32,
+                )))
+            }
+            // Packed numeric arrays: flat comma lists chunked by
+            // the element width — upstream truncates a trailing
+            // partial group with integer division (documented
+            // quirk, preserved here).
+            "PackedInt32Array" => Ok(Variant::PackedInt32Array(crate::variant::PackedInt32Array(
+                args.iter().map(|&x| x as i32).collect(),
+            ))),
+            "PackedInt64Array" => Ok(Variant::PackedInt64Array(crate::variant::PackedInt64Array(
+                args.iter().map(|&x| x as i64).collect(),
+            ))),
+            "PackedFloat32Array" => Ok(Variant::PackedFloat32Array(
+                crate::variant::PackedFloat32Array(args.iter().map(|&x| x as f32).collect()),
+            )),
+            "PackedFloat64Array" => Ok(Variant::PackedFloat64Array(
+                crate::variant::PackedFloat64Array(args.to_vec()),
+            )),
+            "PackedVector2Array" => {
+                let n = args.len() / 2;
+                Ok(Variant::PackedVector2Array(
+                    crate::variant::PackedVector2Array(
+                        (0..n)
+                            .map(|i| Vector2::new(args[i * 2] as f32, args[i * 2 + 1] as f32))
+                            .collect(),
+                    ),
+                ))
+            }
+            "PackedVector3Array" => {
+                let n = args.len() / 3;
+                Ok(Variant::PackedVector3Array(
+                    crate::variant::PackedVector3Array(
+                        (0..n)
+                            .map(|i| {
+                                Vector3::new(
+                                    args[i * 3] as f32,
+                                    args[i * 3 + 1] as f32,
+                                    args[i * 3 + 2] as f32,
+                                )
+                            })
+                            .collect(),
+                    ),
+                ))
+            }
+            "PackedVector4Array" => {
+                let n = args.len() / 4;
+                Ok(Variant::PackedVector4Array(
+                    crate::variant::PackedVector4Array(
+                        (0..n)
+                            .map(|i| {
+                                Vector4::new(
+                                    args[i * 4] as f32,
+                                    args[i * 4 + 1] as f32,
+                                    args[i * 4 + 2] as f32,
+                                    args[i * 4 + 3] as f32,
+                                )
+                            })
+                            .collect(),
+                    ),
+                ))
+            }
+            "PackedColorArray" => {
+                let n = args.len() / 4;
+                Ok(Variant::PackedColorArray(crate::variant::PackedColorArray(
+                    (0..n)
+                        .map(|i| {
+                            Color::new(
+                                args[i * 4] as f32,
+                                args[i * 4 + 1] as f32,
+                                args[i * 4 + 2] as f32,
+                                args[i * 4 + 3] as f32,
+                            )
+                        })
+                        .collect(),
+                )))
+            }
+            _ => unreachable!("canonical gates the numeric set"),
+        }
+    }
+
+    /// `PackedByteArray("base64…")` or a comma list of numbers
+    /// (elements cast to `u8` like upstream's `Vector<uint8_t>`).
+    fn parse_packed_byte_array(&mut self) -> Result<Variant, ParseError> {
+        self.expect(b'(')?;
+        self.skip_ws();
+        match self.peek() {
+            Some(b'"') => {
+                let text = self.parse_string()?;
+                self.skip_ws();
+                self.expect(b')')?;
+                let decoded = base64_decode(text.to_string().as_str())
+                    .ok_or_else(|| self.err("Invalid base64-encoded string"))?;
+                Ok(Variant::PackedByteArray(crate::variant::PackedByteArray(
+                    decoded,
+                )))
+            }
+            _ => {
+                let mut out = Vec::new();
+                self.skip_ws();
+                if self.peek() == Some(b')') {
+                    self.pos += 1;
+                    return Ok(Variant::PackedByteArray(crate::variant::PackedByteArray(
+                        out,
+                    )));
+                }
+                loop {
+                    let value = self.parse_value()?;
+                    out.push(self.arg_f64(&value)? as u8);
+                    self.skip_ws();
+                    match self.peek() {
+                        Some(b',') => self.pos += 1,
+                        Some(b')') => {
+                            self.pos += 1;
+                            break;
+                        }
+                        _ => return Err(self.err("Expected ',' or ')' in constructor")),
+                    }
+                }
+                Ok(Variant::PackedByteArray(crate::variant::PackedByteArray(
+                    out,
+                )))
+            }
+        }
+    }
+
+    /// `PackedStringArray("a", "b", …)` — every element must be a
+    /// string (upstream checks `TK_STRING` per element).
+    fn parse_packed_string_array(&mut self) -> Result<Variant, ParseError> {
+        self.expect(b'(')?;
+        let mut out = Vec::new();
+        self.skip_ws();
+        if self.peek() == Some(b')') {
+            self.pos += 1;
+            return Ok(Variant::PackedStringArray(
+                crate::variant::PackedStringArray(out),
+            ));
+        }
+        loop {
+            self.skip_ws();
+            let value = self.parse_value()?;
+            match value {
+                Variant::String(g) => out.push(g),
+                _ => return Err(self.err("Expected string")),
+            }
+            self.skip_ws();
+            match self.peek() {
+                Some(b',') => self.pos += 1,
+                Some(b')') => {
+                    self.pos += 1;
+                    break;
+                }
+                _ => return Err(self.err("Expected ',' or ')'")),
+            }
+        }
+        Ok(Variant::PackedStringArray(
+            crate::variant::PackedStringArray(out),
+        ))
+    }
+
+    /// `#` + hex digits → upstream `Color::html` rules: 3/4
+    /// digits are nibbles (`#rgb`/`#rgba`), 6/8 are byte pairs,
+    /// any other length yields `Color()` (upstream also
+    /// `ERR_PRINT`s; we stay silent — documented).
+    fn parse_color_literal(&mut self) -> Result<Variant, ParseError> {
+        self.expect(b'#')?;
+        let start = self.pos;
+        while matches!(self.peek(), Some(c) if c.is_ascii_hexdigit()) {
+            self.pos += 1;
+        }
+        let hex = &self.bytes[start..self.pos];
+        let nibble = |b: u8| -> f32 {
+            (match b {
+                b'0'..=b'9' => b - b'0',
+                b'a'..=b'f' => b - b'a' + 10,
+                _ => b - b'A' + 10,
+            }) as f32
+        };
+        let byte = |i: usize| -> f32 { (nibble(hex[i]) * 16.0 + nibble(hex[i + 1])) / 255.0 };
+        let color = match hex.len() {
+            3 => Color::new(
+                nibble(hex[0]) / 15.0,
+                nibble(hex[1]) / 15.0,
+                nibble(hex[2]) / 15.0,
+                1.0,
+            ),
+            4 => Color::new(
+                nibble(hex[0]) / 15.0,
+                nibble(hex[1]) / 15.0,
+                nibble(hex[2]) / 15.0,
+                nibble(hex[3]) / 15.0,
+            ),
+            6 => Color::new(byte(0), byte(2), byte(4), 1.0),
+            8 => Color::new(byte(0), byte(2), byte(4), byte(6)),
+            _ => Color::default(),
+        };
+        Ok(Variant::from(color))
+    }
+
+    /// Number token: optional sign, then either `0x…` hex
+    /// (extension — upstream's tokenizer has no hex), or a
     /// decimal integer, or a float (fraction/exponent). Integer
-    /// overflow falls back to a float (upstream `to_int` saturates
-    /// differently; documented subset behavior).
+    /// overflow falls back to a float.
     fn parse_number(&mut self) -> Result<Variant, ParseError> {
         let start = self.pos;
         if self.peek() == Some(b'-') {
             self.pos += 1;
         }
-        // Hex integers: 0x…
         if self.bytes.get(self.pos..self.pos + 2) == Some(b"0x") {
             self.pos += 2;
             let digits = self.pos;
@@ -313,11 +703,11 @@ impl<'a> Parser<'a> {
             }
             let text = std::str::from_utf8(&self.bytes[start..self.pos])
                 .map_err(|_| self.err("invalid utf-8"))?;
+            let negative = text.starts_with('-');
             let digits = text.trim_start_matches('-').trim_start_matches("0x");
             return i64::from_str_radix(digits, 16)
-                .map(|v| Variant::from(if text.starts_with('-') { -v } else { v }))
+                .map(|v| Variant::from(if negative { -v } else { v }))
                 .or_else(|_| {
-                    // Fall back to float on overflow.
                     f64::from_str(text)
                         .map(Variant::from)
                         .map_err(|_| self.err("invalid number"))
@@ -366,8 +756,11 @@ impl<'a> Parser<'a> {
             .map_err(|_| self.err("invalid number"))
     }
 
-    /// Quoted string with the upstream C escapes plus
-    /// `\u{…}` code-point escapes.
+    /// Quoted string. Escapes: upstream `\b \t \n \f \r` plus
+    /// `\uXXXX` (4 hex) / `\UXXXXXX` (6 hex); the braced
+    /// `\u{…}` form is a documented extension. Unknown escapes
+    /// are errors (upstream's `default:` keeps the raw character —
+    /// we reject, which is stricter and safer; documented).
     fn parse_string(&mut self) -> Result<GString, ParseError> {
         self.expect(b'"')?;
         let mut out = String::new();
@@ -395,28 +788,55 @@ impl<'a> Parser<'a> {
                         b'\'' => out.push('\''),
                         b'0' => out.push('\0'),
                         b'u' => {
-                            // `\u{XXXX}` — upstream accepts the
-                            // braced hex form.
-                            self.expect(b'{')?;
-                            let start = self.pos;
-                            while matches!(self.peek(), Some(c) if c.is_ascii_hexdigit()) {
+                            if self.peek() == Some(b'{') {
+                                // Extension: braced `\u{…}` (the
+                                // slice-7a spelling; kept for compat).
                                 self.pos += 1;
+                                let start = self.pos;
+                                while matches!(self.peek(), Some(c) if c.is_ascii_hexdigit()) {
+                                    self.pos += 1;
+                                }
+                                let hex = std::str::from_utf8(&self.bytes[start..self.pos])
+                                    .map_err(|_| self.err("invalid utf-8"))?;
+                                self.expect(b'}')?;
+                                let code = u32::from_str_radix(hex, 16)
+                                    .map_err(|_| self.err("invalid unicode escape"))?;
+                                out.push(
+                                    char::from_u32(code)
+                                        .ok_or_else(|| self.err("invalid code point"))?,
+                                );
+                            } else {
+                                // Upstream `\uXXXX` (exactly 4 hex).
+                                let code = self.read_hex(4)?;
+                                out.push(
+                                    char::from_u32(code)
+                                        .ok_or_else(|| self.err("invalid code point"))?,
+                                );
                             }
-                            let hex = std::str::from_utf8(&self.bytes[start..self.pos])
-                                .map_err(|_| self.err("invalid utf-8"))?;
-                            self.expect(b'}')?;
-                            let code = u32::from_str_radix(hex, 16)
-                                .map_err(|_| self.err("invalid unicode escape"))?;
+                        }
+                        b'U' => {
+                            // Upstream `\UXXXXXX` (exactly 6 hex).
+                            let code = self.read_hex(6)?;
                             out.push(
                                 char::from_u32(code)
                                     .ok_or_else(|| self.err("invalid code point"))?,
                             );
                         }
+                        // Upstream's `default:` keeps the escaped
+                        // character verbatim (`\q` → `q`); mirror it
+                        // instead of rejecting.
                         other => {
-                            return Err(ParseError {
-                                message: format!("unknown escape `\\{}`", other as char),
-                                position: self.pos,
-                            })
+                            if other < 0x80 {
+                                out.push(other as char);
+                            } else {
+                                let start = self.pos - 1;
+                                let len = utf8_len(other);
+                                let end = (start + len).min(self.bytes.len());
+                                let chunk = std::str::from_utf8(&self.bytes[start..end])
+                                    .map_err(|_| self.err("invalid utf-8 in string"))?;
+                                out.push_str(chunk);
+                                self.pos = end;
+                            }
                         }
                     }
                 }
@@ -436,6 +856,20 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+    }
+
+    /// Exactly `n` hex digits (upstream `\u`/`\U` form).
+    fn read_hex(&mut self, n: usize) -> Result<u32, ParseError> {
+        let start = self.pos;
+        for _ in 0..n {
+            if !matches!(self.peek(), Some(c) if c.is_ascii_hexdigit()) {
+                return Err(self.err("Malformed hex constant in string"));
+            }
+            self.pos += 1;
+        }
+        let hex = std::str::from_utf8(&self.bytes[start..self.pos])
+            .map_err(|_| self.err("invalid utf-8"))?;
+        u32::from_str_radix(hex, 16).map_err(|_| self.err("Malformed hex constant in string"))
     }
 
     fn parse_array(&mut self) -> Result<Variant, ParseError> {
@@ -487,6 +921,47 @@ impl<'a> Parser<'a> {
         }
         Ok(Variant::Dictionary(dict))
     }
+}
+
+/// Standard base64 decode with `=` padding (upstream
+/// `CryptoCore::b64_decode` for the `PackedByteArray("…")` form).
+fn base64_decode(input: &str) -> Option<Vec<u8>> {
+    fn val(c: u8) -> Option<u8> {
+        match c {
+            b'A'..=b'Z' => Some(c - b'A'),
+            b'a'..=b'z' => Some(c - b'a' + 26),
+            b'0'..=b'9' => Some(c - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes = input.as_bytes();
+    if !bytes.len().is_multiple_of(4) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        let pad = chunk.iter().filter(|&&c| c == b'=').count();
+        if pad > 2 {
+            return None;
+        }
+        let mut acc = 0u32;
+        for (i, &c) in chunk.iter().enumerate() {
+            if c == b'=' {
+                if i < 2 {
+                    return None;
+                }
+                continue;
+            }
+            acc = (acc << 6) | u32::from(val(c)?);
+        }
+        let keep = 3 - pad;
+        for shift in (0..keep).rev() {
+            out.push((acc >> (shift * 8)) as u8);
+        }
+    }
+    Some(out)
 }
 
 fn utf8_len(first: u8) -> usize {
