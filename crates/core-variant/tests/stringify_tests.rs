@@ -268,6 +268,9 @@ fn packed_color_array_stringifies_elements_as_colors() {
     assert_eq!(
         colors.to_string(),
         "[(0.5, 0.0, 0.0, 1.0), (0.0, 0.0, 0.0, 1.0)]",
-        "packed colors take the Color num(x,4) body; packed arrays do not bump the depth counter (upstream comment)"
+        concat!(
+            "packed colors take the Color num(x,4) body; packed arrays ",
+            "do not bump the depth counter (upstream comment)"
+        )
     );
 }
