@@ -15,3 +15,7 @@ criterion = "0.7"
 [[bench]]
 name = "vector2"
 harness = false
+
+[[bench]]
+name = "vector3"
+harness = false

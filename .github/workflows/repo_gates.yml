@@ -1,0 +1,116 @@
+# Repo-specific quality gates that previously ran only in the
+# development sandbox (docs/rust-port/08-ci-and-resources.md):
+# Python file format, codespell, the 100-column line cap on Rust
+# sources, gitignore validation, and CODEOWNERS validation. A separate workflow (rather than another job in
+# 🦀 Rust Builds) so docs/script-only changes do not spin up the
+# full Rust matrix, and so cargo jobs keep a cargo-only focus.
+name: 🧹 Repo Gates
+on:
+  push:
+    branches:
+      - master
+    paths:
+      - '**/*.rs'
+      - '**/*.py'
+      - 'docs/rust-port/**'
+      - '.gitignore'
+      - '**/.gitignore'
+      - '.github/CODEOWNERS'
+      - '.github/workflows/repo_gates.yml'
+  pull_request:
+    paths:
+      - '**/*.rs'
+      - '**/*.py'
+      - 'docs/rust-port/**'
+      - '.gitignore'
+      - '**/.gitignore'
+      - '.github/CODEOWNERS'
+      - '.github/workflows/repo_gates.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}|${{ github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  repo-gates:
+    name: format, spelling, line width, ignores, owners
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install codespell
+        # Version pinned to match the sandbox venv (2.4.3) so CI
+        # and local runs flag the same words.
+        run: |
+          python3 -m pip install --user codespell==2.4.3
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Python file format (file_format.py) + drift check
+        # file_format.py rewrites files in place and still exits 0,
+        # so `git diff` is what actually fails the job. Vendored
+        # thirdparty scripts are excluded (owned by upstream).
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t files < <(git ls-files '*.py' ':!:thirdparty/**')
+          python3 misc/scripts/file_format.py "${files[@]}"
+          if ! git diff --exit-code; then
+            echo "::error::file_format.py rewrote files — run it locally and commit the result"
+            exit 1
+          fi
+      - name: codespell (code + port docs)
+        # Scope mirrors the local pre-commit battery: code files and
+        # docs/rust-port only. Vendored trees and translation
+        # catalogs are excluded to avoid upstream-English noise.
+        shell: bash
+        run: |
+          set +e
+          out=$(codespell $(git ls-files '*.rs' '*.py' '*.toml' '*.yml' ':!:thirdparty/**') docs/rust-port/*.md 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            ann=$(printf '%s\n' "$out" | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit 1
+          fi
+      - name: Rust line width (100 columns)
+        # The local pre-commit battery caps Rust sources at 100
+        # columns; keeping it in CI stops the cap from rotting into
+        # a sandbox-only convention.
+        shell: bash
+        run: |
+          set -euo pipefail
+          out=$(git ls-files '*.rs' | xargs -r awk 'length>100 {print FILENAME":"FNR": "length" chars > 100"}')
+          if [ -n "$out" ]; then
+            ann=$(printf '%s\n' "$out" | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit 1
+          fi
+      - name: gitignore validation (gitignore_check.sh)
+        # Fails when ignored paths exist in the tree: locally that
+        # means scratch output, in CI (fresh checkout) a tracked
+        # file matching an ignore pattern — the case that would
+        # silently drop it from a future clone. Negated (!) rules
+        # are filtered by the script; verified green on a clean
+        # tree (0 tracked-but-ignored files).
+        shell: bash
+        run: |
+          set +e
+          out=$(bash misc/scripts/gitignore_check.sh 2>&1)
+          status=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            ann=$(printf '%s\n' "$out" | head -100 | sed -e 's/%/%25/g' -e 's/\r$//' -e 's/$/%0A/' | tr -d '\n')
+            echo "::error::$ann"
+            exit 1
+          fi
+      - name: CODEOWNERS validation (validate_codeowners.py)
+        # Keeps .github/CODEOWNERS entries pointing at real
+        # reviewers/teams (the script is part of the upstream
+        # tooling already vendored in misc/scripts).
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 misc/scripts/validate_codeowners.py

@@ -1,0 +1,13 @@
+[package]
+name = "core-variant"
+description = "Godot-compatible Variant value types (port of core/variant)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+core-math = { path = "../core-math" }
+core-string = { path = "../core-string" }
+core-templates = { path = "../core-templates" }

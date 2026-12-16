@@ -1,0 +1,9 @@
+[package]
+name = "core-string"
+description = "Rust port of Godot core string types (String, StringName, NodePath)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]

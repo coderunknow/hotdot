@@ -17,12 +17,20 @@
 | Job | Runner | Command | Purpose |
 |---|---|---|---|
 | rust-fmt-clippy | ubuntu-24.04 | `cargo fmt --check`, `cargo clippy -D warnings` | style/lint |
+
+- **[FACT] Toolchain pin** (`rust-toolchain.toml`, 2026-12-16): CI runs rustc
+  1.99.0 with `rustfmt` + `clippy` components — the exact release the sandbox
+  battery is verified on. Without the pin, runner-stable clippy/lint sets drift
+  from local results (observed: 1.99.0 flagged `needless_range_loop` sites the
+  runner did not). rustup auto-installs the pinned toolchain; the sandbox's raw
+  cargo binary ignores the file (it is already 1.99.0).
 | rust-test | ubuntu + macos + windows | `cargo test --workspace` | unit/golden |
 | rust-parity | ubuntu | run C++ baseline binary + Rust binary on fixture set, diff outputs | differential gate (from Phase 2) |
 | rust-bench | ubuntu (fixed perf) | `cargo bench` vs recorded baseline | variance report |
 | rust-unsafe-audit | ubuntu | `cargo-geiger`, `cargo-deny` | unsafe/license gates |
 | no-cpp-ffi-grep | ubuntu | assert no `godot` C++ includes/links outside `crates/bridge/` | non-negotiable enforcement |
 | dual-build | ubuntu | SCons C++ build stays green alongside Rust | baseline kept buildable |
+| **repo-gates** ✅ **LANDED** (`repo_gates.yml`, 2026-12-16) | ubuntu-24.04 | `file_format.py` + `git diff` drift check, `codespell==2.4.3` (code + `docs/rust-port`, vendored/translation files excluded), 100-column cap on `*.rs`, `gitignore_check.sh` (ignored-path drift; green on clean trees), `validate_codeowners.py` | sandbox-only pre-commit battery promoted to CI; five gates |
 
 - **[FACT]** Cross-platform: rust-test and dual-build run on all 3 desktop OSes;
   android/ios/web jobs added when their platform crates land (Phase 10).
@@ -48,7 +56,7 @@
 | RAM | 3.8 GiB, no swap | full editor link (multi-GB) may OOM |
 | Disk | 19 GiB free | one build tree max; no multi-config caching |
 | `pkg-config` + X11/GL/Vulkan/ALSA headers | absent | **C++ build impossible in sandbox** |
-| Rust toolchain | absent; crates.io/rustup blocked | **Rust build impossible in sandbox** (unless toolchain provided via allowed host) |
+| Rust toolchain | rebuilt 1.99.0 from npm `@toolchain-bin` (rustup/crates.io still blocked) | full cargo battery runs in sandbox; CI pinned to the same 1.99.0 via `rust-toolchain.toml` |
 | Allowed hosts | github.com, codeload, api.github.com, registry.npmjs.org, pypi.org, files.pythonhosted.org | rustup/crates downloads blocked; pip/npm/github OK |
 | apt | permission denied | cannot install system packages |
 

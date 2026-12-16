@@ -141,7 +141,65 @@
 - **Consequences:** port follows upstream bugfixes only when they change
   goldens; no silent format drift.
 
+## ADR-010 — f32 cancellation tolerance policy in parity tests (decided)
+
+- **Status:** `decided` (2026-12-13, by root-cause evidence from D3 CI).
+- **Context:** upstream `real_t` = f32, so C++ and the port compute identical
+  values even when those values are imprecise: `Projection::get_z_far`
+  divides by `c23 - c22` ≈ 2.5e-4 (catastrophic cancellation → 400.07898
+  for 75°/1.5/0.05/400), and `get_projection_plane(Far)` normalizes by the
+  same tiny `z_raw`, amplifying the error to ~0.2 at z_far=400. Asserting
+  these with a generic 1e-4 EPS fails although the port is bit-faithful.
+- **Decision:** tests assert **semantics + documented absolute bounds** for
+  cancellation-prone outputs (z_far ±0.5, far-plane has_point 0.5), EPS
+  elsewhere; expected values that are f32-accumulation-sensitive use
+  formula-derived expectations with explicit tolerance (fov ±0.05).
+  Never loosen a tolerance without recording the amplification mechanism.
+- **Consequences:** parity failures beyond the documented bounds remain
+  loud; no false-green from over-tight EPS on ill-conditioned formulas.
+
 ---
 
 **Decision log:** `09-next-actions.md` step 4 tracks the ADR-001 request;
 record the answer here before any implementation PR.
+
+## ADR-011 — Phase 1.4 container port semantics (decided)
+
+- **Status:** `decided` (2026-12-15, Phase 1.4 delivery: RID,
+  `Vector<T>`, `List<T>`, `HashMap<K,V>`, ResourceUID text codec).
+- **Context:** the upstream containers are pointer-based (`Element *`,
+  `Iterator`) with C++ copy semantics, `Error`-as-bool returns, and
+  file-backed singletons; Rust needs ownership-safe handles and the
+  crates deny `unsafe_code`.
+- **Decision:**
+  - **Handles:** `List` elements are `(list-id, slot)` over a
+    tombstoned arena — live handles stay valid across push/pop/swap/
+    move (upstream pointer-stability), foreign lists reproduce
+    `CRASH_COND` (insert panics) vs `ERR_FAIL` (erase/swap/move fail
+    soft), dead-handle access **panics** instead of use-after-free UB.
+    `HashMap` handles are key identities (keys are unique and never
+    mutated), so `remove(handle)` survives other erases.
+  - **HashMap storage:** ordered `Vec` entries + `HashMap` lookup;
+    `K: Clone` mirrors C++ copy semantics (one extra key copy buys
+    `Borrow<Q>` lookups, e.g. `&str` into `String` keys — an `Rc`
+    wrapper would lose them). `erase` is O(n) order-preserving shift
+    vs upstream O(1) — accepted for now, revisit with the allocator.
+  - **Status polarity:** `Vector::push_back` returns `false` on
+    success (upstream `Error`, `OK == 0`), pinned by test — counter-
+    intuitive but upstream-faithful.
+  - **Sorts:** stable merges; `sort` takes `PartialOrd` with NaN →
+    `Equal` (C++ `operator<` comparison surface includes floats).
+    `List::reverse` swaps *values* between mirrored positions
+    (upstream `SWAP(F->value, B->value)`), so handles keep slots.
+  - **ResourceUID:** pure `uid://` codec + in-memory id registry now;
+    `create_id` (crypto RNG), `uid_cache.bin` I/O, singleton, reverse
+    cache, and `uid_to_path`/`path_to_uid` deferred (need Object/
+    FileAccess/crypto infrastructure). Upstream decode quirks pinned
+    by tests (`z` collides with `0`, `9 == base`).
+  - **Array / Dictionary** stay Phase 2 (Variant-backed upstream —
+    not faked); golden `test_list` Variant case uses `&str` values
+    until Variant lands.
+- **Consequences:** container behavior matches goldens (76
+  core-templates tests) while ownership is safe and lint-clean; the
+  documented deviations (O(n) erase, panic-on-dead-handle) are the
+  price of `deny(unsafe_code)` and are recorded per-module.
