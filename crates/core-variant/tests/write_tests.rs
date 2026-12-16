@@ -135,6 +135,12 @@ fn literal_round_trips_through_parse() {
             Vector2::new(-3.0, 0.0),
         ])),
         Variant::PackedVector3Array(PackedVector3Array(vec![Vector3::new(1.0, 2.0, 3.0)])),
+        Variant::PackedVector4Array(core_variant::variant::PackedVector4Array(vec![
+            Vector4::new(1.0, 2.0, 3.0, 4.0),
+        ])),
+        Variant::PackedColorArray(core_variant::variant::PackedColorArray(vec![Color::new(
+            0.25, 0.5, 0.75, 1.0,
+        )])),
         {
             let mut a = Array::new();
             a.push_back(Variant::from(1_i64));
