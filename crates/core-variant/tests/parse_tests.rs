@@ -385,6 +385,37 @@ fn parses_packed_array_constructors() {
 }
 
 #[test]
+fn parses_utf16_surrogate_pairs_and_rejects_unpaired() {
+    // Pair combines into one codepoint (upstream vp.cpp @f2547cf
+    // 357-401): lead waits for the trail, then they merge.
+    assert_eq!(
+        Variant::parse(r#""\uD83D\uDE00""#).unwrap(),
+        Variant::from(core_string::GString::from("\u{1F600}"))
+    );
+    // The 6-hex `\U` form feeds the same pairing logic.
+    assert_eq!(
+        Variant::parse(r#""\U00D83D\uDE00""#).unwrap(),
+        Variant::from(core_string::GString::from("\u{1F600}"))
+    );
+
+    // Unpaired lead followed by raw text → upstream's exact message.
+    let e = Variant::parse(r#""\uD800x""#).unwrap_err();
+    assert!(e.message.contains("unpaired lead surrogate"), "{e:?}");
+    // Lone trail with nothing pending.
+    let e = Variant::parse(r#""\uDE00""#).unwrap_err();
+    assert!(e.message.contains("unpaired trail surrogate"), "{e:?}");
+    // Lead then the closing quote.
+    let e = Variant::parse(r#""\uD83D""#).unwrap_err();
+    assert!(e.message.contains("unpaired lead surrogate"), "{e:?}");
+    // Lead then a normal escape (also a raw-codepoint push).
+    let e = Variant::parse(r#""\uD800\n""#).unwrap_err();
+    assert!(e.message.contains("unpaired lead surrogate"), "{e:?}");
+    // Lead then another lead.
+    let e = Variant::parse(r#""\uD800\uD800""#).unwrap_err();
+    assert!(e.message.contains("unpaired lead surrogate"), "{e:?}");
+}
+
+#[test]
 fn parse_errors_carry_line_and_column() {
     // Line/column are 1-based and derived from the byte position.
     // The identifier is consumed first, so the error lands after

@@ -29,10 +29,12 @@
 //! Trailing commas (`[1, 2,]`) are accepted — upstream's grammar
 //! rejects them; a documented superset on this corner.
 //!
-//! Deferred to later slices (recorded in the port matrix): scene
-//! attribute/tag grammar, expression operators, UTF-16 surrogate
-//! pair validation inside strings (Rust strings are UTF-8
-//! natively). This module is NOT a complete port.
+//! String escapes carry upstream's UTF-16 surrogate rules:
+//! `\uD800`-range leads pair with a following trail into one
+//! codepoint; unpaired leads/trails fail with upstream's exact
+//! messages. Deferred to later slices (recorded in the port
+//! matrix): scene attribute/tag grammar, expression operators.
+//! This module is NOT a complete port.
 
 use crate::variant::Variant;
 use core_math::{Color, Vector2, Vector2i, Vector3, Vector3i, Vector4, Vector4i};
@@ -144,6 +146,50 @@ impl<'a> Parser<'a> {
             line,
             column,
         }
+    }
+
+    /// Pushes one escaped codepoint with upstream's UTF-16
+    /// surrogate rules (variant_parser.cpp @f2547cf:357-401):
+    /// a pending lead (`prev`) waits for the next escape; a trail
+    /// combines with it; anything else after a lead — including
+    /// raw text and the closing quote (checked by the caller) —
+    /// fails with upstream's exact messages.
+    fn push_string_code(
+        &self,
+        out: &mut String,
+        prev: &mut u32,
+        code: u32,
+    ) -> Result<(), ParseError> {
+        if code & 0xffff_fc00 == 0xd800 {
+            if *prev == 0 {
+                *prev = code;
+                return Ok(());
+            }
+            return Err(self.err("Invalid UTF-16 sequence in string, unpaired lead surrogate"));
+        }
+        if code & 0xffff_fc00 == 0xdc00 {
+            if *prev == 0 {
+                return Err(self.err("Invalid UTF-16 sequence in string, unpaired trail surrogate"));
+            }
+            let combined = (*prev << 10) + code - ((0xd800u32 << 10) + 0xdc00 - 0x10000);
+            *prev = 0;
+            out.push(char::from_u32(combined).ok_or_else(|| self.err("invalid code point"))?);
+            return Ok(());
+        }
+        if *prev != 0 {
+            return Err(self.err("Invalid UTF-16 sequence in string, unpaired lead surrogate"));
+        }
+        out.push(char::from_u32(code).ok_or_else(|| self.err("invalid code point"))?);
+        Ok(())
+    }
+
+    /// Fails when a lead surrogate is still pending (raw text or
+    /// end of string followed it — upstream's trailing check).
+    fn check_no_pending_lead(&self, prev: u32) -> Result<(), ParseError> {
+        if prev != 0 {
+            return Err(self.err("Invalid UTF-16 sequence in string, unpaired lead surrogate"));
+        }
+        Ok(())
     }
 
     fn peek(&self) -> Option<u8> {
@@ -823,6 +869,9 @@ impl<'a> Parser<'a> {
     fn parse_string(&mut self) -> Result<GString, ParseError> {
         self.expect(b'"')?;
         let mut out = String::new();
+        // Pending UTF-16 lead surrogate (0 = none); see
+        // `push_string_code`.
+        let mut prev: u32 = 0;
         loop {
             let c = match self.peek() {
                 None => return Err(self.err("unterminated string")),
@@ -830,7 +879,10 @@ impl<'a> Parser<'a> {
             };
             self.pos += 1;
             match c {
-                b'"' => return Ok(GString::from(out.as_str())),
+                b'"' => {
+                    self.check_no_pending_lead(prev)?;
+                    return Ok(GString::from(out.as_str()));
+                }
                 b'\\' => {
                     let esc = self.peek().ok_or_else(|| self.err("unterminated escape"))?;
                     self.pos += 1;
@@ -860,6 +912,10 @@ impl<'a> Parser<'a> {
                                 self.expect(b'}')?;
                                 let code = u32::from_str_radix(hex, 16)
                                     .map_err(|_| self.err("invalid unicode escape"))?;
+                                // Extension form: direct codepoint
+                                // push (no surrogate pairing — the
+                                // braced spelling is ours, not
+                                // upstream's).
                                 out.push(
                                     char::from_u32(code)
                                         .ok_or_else(|| self.err("invalid code point"))?,
@@ -867,27 +923,24 @@ impl<'a> Parser<'a> {
                             } else {
                                 // Upstream `\uXXXX` (exactly 4 hex).
                                 let code = self.read_hex(4)?;
-                                out.push(
-                                    char::from_u32(code)
-                                        .ok_or_else(|| self.err("invalid code point"))?,
-                                );
+                                self.push_string_code(&mut out, &mut prev, code)?;
                             }
                         }
                         b'U' => {
                             // Upstream `\UXXXXXX` (exactly 6 hex).
                             let code = self.read_hex(6)?;
-                            out.push(
-                                char::from_u32(code)
-                                    .ok_or_else(|| self.err("invalid code point"))?,
-                            );
+                            self.push_string_code(&mut out, &mut prev, code)?;
                         }
                         // Upstream's `default:` keeps the escaped
                         // character verbatim (`\q` → `q`); mirror it
                         // instead of rejecting.
                         other => {
+                            // Upstream routes verbatim escapes
+                            // through the same surrogate check.
                             if other < 0x80 {
-                                out.push(other as char);
+                                self.push_string_code(&mut out, &mut prev, u32::from(other))?;
                             } else {
+                                self.check_no_pending_lead(prev)?;
                                 let start = self.pos - 1;
                                 let len = utf8_len(other);
                                 let end = (start + len).min(self.bytes.len());
@@ -901,6 +954,9 @@ impl<'a> Parser<'a> {
                 }
                 other => {
                     // Multi-byte UTF-8 sequences pass through intact.
+                    // Raw text can never be a surrogate (UTF-8), so
+                    // only a pending lead can fail here.
+                    self.check_no_pending_lead(prev)?;
                     if other < 0x80 {
                         out.push(other as char);
                     } else {
