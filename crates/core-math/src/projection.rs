@@ -1190,12 +1190,16 @@ impl Projection {
         // 11. z range from plane distances, with safeguards.
         let mut z_near = -near_plane.distance_to(origin);
         let mut z_far = -far_plane.distance_to(origin);
-        // The safeguard must keep a positive minimum *distance* in the
-        // camera-relative frame: `origin.z + 0.01` (inherited from C++)
-        // replaced correct near distances with a world-space Z and could
-        // clip near geometry both eyes see (CodeRabbit 4930326694 —
+        // Safeguard the *distance* in the camera-relative frame
+        // (upstream's `MAX(z_near, origin.z + 0.01)` mixes a world-space
+        // Z into the floor). Only degenerate/nonpositive results are
+        // floored: a small positive combined near is what both eyes
+        // actually share, and raising it to 0.01 clips geometry in the
+        // sub-0.01 slab that both eyes see (CodeRabbit 4930326694 —
         // deliberate fix of an upstream bug, documented deviation).
-        z_near = z_near.max(0.01);
+        if z_near <= 0.0 {
+            z_near = 0.01;
+        }
         z_far = z_far.max(z_near + 1.0);
 
         // 12. build the combined frustum. Lateral bounds are apex-relative:
@@ -1578,6 +1582,23 @@ mod tests {
         assert!(
             clip_visible(combined, Vector3::new(0.0, 0.0, 0.5)),
             "near geometry both eyes see must stay inside the combined frustum"
+        );
+    }
+
+    #[test]
+    fn combined_projection_keeps_small_positive_near() {
+        // CodeRabbit 4930326694: eyes with near = 0.005 must not have
+        // the combined near raised to 0.01 — a point 0.006 in front of
+        // the eyes (z = 1.994 with eyes at z = 2) is inside both frusta
+        // and must stay inside the combined one.
+        let eye = combined_eye(1.0, 0.005, 10.0);
+        let off_a = Transform3D::new(Basis::IDENTITY, Vector3::new(-0.5, 0.0, 2.0));
+        let off_b = Transform3D::new(Basis::IDENTITY, Vector3::new(0.5, 0.0, 2.0));
+        let combined =
+            Projection::create_combined_projection(Transform3D::IDENTITY, eye, off_a, eye, off_b);
+        assert!(
+            clip_visible(combined, Vector3::new(0.0, 0.0, 1.994)),
+            "geometry between the shared near (0.005) and 0.01 must stay visible"
         );
     }
 

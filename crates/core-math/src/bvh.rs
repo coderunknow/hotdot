@@ -3036,24 +3036,41 @@ mod tests {
     fn child_node_ids_above_u16_are_preserved() {
         // Regression (CodeRabbit 4930326552): `children` used to store
         // node ids as u16, truncating id 65536 to 0 — the parent then
-        // pointed at the wrong node and traversal lost subtrees. With
-        // MAX_ITEMS = 1 every insert splits, so ~33k inserts push the
-        // node pool past u16::MAX.
-        let mut m = new_manager();
+        // pointed at the wrong node and traversal lost subtrees.
+        //
+        // The fixture must be pinned to MAX_ITEMS = 1 explicitly:
+        // `new_manager()`'s MAX_ITEMS = 32 only grows the internal-node
+        // pool to ~2k here and never crosses u16::MAX, so the test
+        // would pass even with the truncation bug present (CodeRabbit
+        // high-ID regression finding). With MAX_ITEMS = 1 every insert
+        // splits and ~33k inserts push node ids past u16::MAX.
+        let mut m: BvhManager<u32, 1, 1> = BvhManager::new();
         const N: u32 = 33_000;
         for i in 0..N {
             let x = (i as f32) * 4.0;
             m.create(i, true, 0, MASK_ALL, aabb_at(x, 0.0, 0.0, 1.0), 0);
         }
-        // Every item must stay reachable through the (now >65535-node)
-        // tree; truncation would drop whole subtrees from the cull.
-        let hits = m.cull_aabb(
+        // The fixture has to actually cross the boundary it claims to
+        // exercise (same-module tests can see the private node pool).
+        // Node ids index the pool's slot vector (`PooledList::request`
+        // hands out `list.len()` before pushing), so slot count > u16::MAX
+        // means some allocated id exceeds the boundary.
+        assert!(
+            m.tree.nodes.list.len() > u16::MAX as usize,
+            "fixture must allocate node ids above u16::MAX (got {})",
+            m.tree.nodes.list.len()
+        );
+        // Every item must stay reachable exactly once through the
+        // (now >65535-node) tree; truncation would drop subtrees and a
+        // duplicate visit could otherwise hide behind the capped count.
+        let mut hits = m.cull_aabb(
             aabb_at(-10.0, -10.0, -10.0, 200_000.0),
             N as usize,
             None,
             MASK_ALL,
         );
-        assert_eq!(hits.len(), N as usize);
+        hits.sort_unstable();
+        assert_eq!(hits, (0..N).collect::<Vec<u32>>());
     }
 
     #[test]

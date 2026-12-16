@@ -465,6 +465,20 @@ mod tests {
             geometric_simplices(&with_dup, &out_dup),
             geometric_simplices(&deduped, &out_control)
         );
+        // Geometry alone cannot tell index 5 from index 0 (identical
+        // coordinates): the output must reference the LAST occurrence
+        // and never the dropped first one (CodeRabbit duplicate-point
+        // finding).
+        let used: std::collections::HashSet<u32> = out_dup
+            .iter()
+            .flat_map(|s| s.points.iter())
+            .copied()
+            .collect();
+        assert!(used.contains(&5), "must keep the last occurrence (index 5)");
+        assert!(
+            !used.contains(&0),
+            "must drop the first occurrence (index 0)"
+        );
     }
 
     #[test]
